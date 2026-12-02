@@ -153,8 +153,8 @@ class CarveLanguage extends BaseLanguage
                 $pattern instanceof CarveHighlightPattern => new CarvePattern('(?<match>\\{=[^}\\n]+=\\})', T::GENERIC),
                 $pattern instanceof CarveCriticMarkupPattern => new CarvePattern('(?<match>\\{\\+[^}\\n]*\\+\\}|\\{-(?!-\\})[^}\\n]*-\\}|\\{\\#[^}\\n]*\\#\\})', T::ATTRIBUTE),
                 $pattern instanceof CarveBoldItalicPattern => new CarvePattern('(?<match>\\*/(?!\\s)(?:(?!/\\*).)+(?<!\\s)/\\*)', T::GENERIC),
-                $pattern instanceof CarveBoldPattern => new CarvePattern('(?<![\\w\\\\*/])(?<match>\\*(?![\\s/])(?:(?!\\*).)+(?<!\\s)\\*)(?![\\w*/])', T::GENERIC),
-                $pattern instanceof CarveItalicPattern => new CarvePattern('(?<![\\w\\\\/:<*])(?<match>/(?![\\s*])(?:(?![/<>]).)+(?<!\\s)/)(?![\\w*])', T::GENERIC),
+                $pattern instanceof CarveBoldPattern => new CarvePattern('(?<![\\w\\\\*/])(?<match>\\*(?![\\s/])' . self::nested('[^*\\n]', '\\*(?![\\s/])', '\\*(?![\\w*/])') . '(?<!\\s)\\*)(?![\\w*/])', T::GENERIC),
+                $pattern instanceof CarveItalicPattern => new CarvePattern('(?<![\\w\\\\/:<*])(?<match>/(?![\\s*])' . self::nested('[^/<>\\n]', '/(?![\\s*])', '/(?![\\w*])') . '(?<!\\s)/)(?![\\w*])', T::GENERIC),
                 $pattern instanceof CarveCaptionMarkerPattern => new CarvePattern('/(?<!\\n\\n)^(?<match>\\^)(?= )/m', T::PROPERTY),
                 $pattern instanceof CarveAttributeBlockPattern => $pattern,
                 $pattern instanceof CarveContinuationMarkerPattern => null,
@@ -166,5 +166,19 @@ class CarveLanguage extends BaseLanguage
         }
 
         return $patterns;
+    }
+
+    /**
+     * Span content with up to three levels of the same span nested inside (U-068). Possessive loops keep it linear;
+     * a recursive group exhausts the PCRE JIT stack on a long line, and the whole pattern then matches nothing.
+     */
+    private static function nested(string $char, string $open, string $close): string
+    {
+        $content = $char . '++';
+        for ($depth = 0; $depth < 3; $depth++) {
+            $content = '(?:' . $char . '++|(?<=\\s)' . $open . $content . '(?<!\\s)' . $close . ')++';
+        }
+
+        return $content;
     }
 }
