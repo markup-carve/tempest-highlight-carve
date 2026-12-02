@@ -42,6 +42,8 @@ use Tempest\Highlight\Tokens\TokenTypeEnum;
 #[PatternTest(input: '{$v }: x', output: null)]
 #[PatternTest(input: '{$v' . "\t" . '.c}: x', output: null)]
 #[PatternTest(input: 'text' . "\n" . '{$v}: x', output: null)]
+#[PatternTest(input: '![alt](/x)' . "\n" . '{$v}: x', output: null)]
+#[PatternTest(input: '$$`x`' . "\n" . '{$v}: x', output: null)]
 final readonly class CarveSnippetDefinitionPattern implements Pattern
 {
     use IsPattern;
