@@ -32,6 +32,8 @@ use Tempest\Highlight\Tokens\TokenTypeEnum;
 #[PatternTest(input: 'text' . "\n" . '# Head' . "\n" . '::a[x]', output: null)]
 #[PatternTest(input: '***' . "\n" . '::a[x]', output: '::a[')]
 #[PatternTest(input: '[r]: /u' . "\n" . '::a[x]', output: '::a[')]
+#[PatternTest(input: 'text' . "\n" . '***' . "\n" . '::a[x]', output: '::a[')]
+#[PatternTest(input: '```' . "\n" . '::: |' . "\n" . '```' . "\n" . '::a[x]', output: '::a[')]
 #[PatternTest(input: '{not attr!}' . "\n" . '::a[x]', output: null)]
 #[PatternTest(input: '%% note' . "\n" . '::a[x]', output: '::a[')]
 #[PatternTest(input: '{{ $v }}' . "\n" . '::a[x]', output: '::a[')]

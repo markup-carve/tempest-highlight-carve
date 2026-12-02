@@ -108,9 +108,20 @@ final class LineShape
         $states = [];
         $open = $openInItem = $lineBlock = $pendingId = false;
         $quotes = $offset = $divs = 0;
+        $fence = null;
         foreach (explode("\n", $content) as $line) {
             $depth = strspn(str_replace([' ', "\t"], '', $line), '>');
             $body = (string)preg_replace('/^[ \t]*(?:>[ \t]?)*/', '', $line);
+            // A code fence or comment block body is opaque: no line in it changes the state.
+            if ($fence !== null) {
+                $states[$offset] = ['lazy' => false, 'lineBlock' => false, 'inDiv' => $divs > 0, 'belowId' => false];
+                if (preg_match('/^[ \t]*(`{3,}|%{3,})[ \t]*$/', $body, $close) === 1 && $close[1][0] === $fence[0] && strlen($close[1]) >= strlen($fence)) {
+                    $fence = null;
+                }
+                $offset += strlen($line) + 1;
+
+                continue;
+            }
             $isItem = preg_match(self::ITEM_MARKER, $body) === 1;
             // A new quote mark, or a sibling item below an item's paragraph, starts a block.
             if ($depth > $quotes || ($open && $openInItem && $isItem)) {
@@ -129,9 +140,15 @@ final class LineShape
             }
             $attributeLine = !$open && preg_match('/^[ \t]*' . self::ATTRIBUTE_BLOCK . '[ \t]*$/', $body) === 1;
             $pendingId = $attributeLine && ($pendingId || self::holdsId($body));
+            if (preg_match('/^[ \t]*(`{3,}|%{3,})/', $body, $opener) === 1) {
+                $fence = $opener[1];
+            }
             if (preg_match('/^[ \t]*%%(?!%)/', $body) === 1) {
                 $open = $open && preg_match('/^[ \t]*%%[ \t]*#(?:end)?region\b/', $body) !== 1;
             } elseif (trim($body) === '' || preg_match('/^[ \t]*(?:`{3,}|:{3,}|%{3,})/', $body) === 1) {
+                $open = false;
+            } elseif ($open && preg_match('/^[ \t]*(?:\*{3,}[ \t]*$|\|)/', $body) === 1) {
+                // A thematic break and a table row interrupt a paragraph (data/interrupters.json, rows e and f).
                 $open = false;
             } elseif (!$open) {
                 $text = $isItem ? (string)preg_replace(self::ITEM_MARKER, '', $body) : $body;
