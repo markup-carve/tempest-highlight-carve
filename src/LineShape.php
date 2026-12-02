@@ -63,53 +63,87 @@ final class LineShape
     }
 
     /**
-     * Whether the line that starts at `$lineStart` would be a lazy line of a paragraph on the line above: that line,
-     * after the same quote markers, holds text that is no heading, attribute line, fence, leaf extension line or
-     * snippet definition. Below a list item, a line that starts a sibling item is no lazy line.
+     * The list, description and footnote markers that open an item line.
+     *
+     * @var string
      */
-    public static function continuesParagraph(string $content, int $lineStart, string $prefix): bool
-    {
-        if ($lineStart === 0) {
-            return false;
-        }
-        $before = substr($content, 0, $lineStart - 1);
-        $newline = strrpos($before, "\n");
-        $previous = $newline === false ? $before : substr($before, $newline + 1);
-        $quotes = substr_count($prefix, '>');
-        // A quote marker the line above does not have starts a new block.
-        if ($quotes > strspn(str_replace([' ', "\t"], '', $previous), '>')) {
-            return false;
-        }
-        $previous = (string)preg_replace('/^[ \\t]*(?:>[ \\t]?){0,' . $quotes . '}/', '', $previous);
-
-        $marker = '[ \\t]*(?:[-*+]|\\d+[.)]|:|\\[\\^[^\\]\\n]+\\]:)[ \\t]';
-        if (preg_match('/' . $marker . '/', $prefix) === 1 && preg_match('/^' . $marker . '/', $previous) === 1) {
-            return false;
-        }
-
-        return trim($previous) !== ''
-            && preg_match('/^[ \\t]*(?:#{1,6}|={1,6})[ \\t]/', $previous) !== 1
-            && preg_match('/^[ \\t]*\\{[^}\\n]*\\}[ \\t]*$/', $previous) !== 1
-            && preg_match('/^[ \\t]*(?:`{3,}|:{3,}|%{3,})/', $previous) !== 1
-            && preg_match('/^[ \\t]*::[A-Za-z_][A-Za-z0-9_-]*\\[[^\\n]*\\](?:\\{[^}\\n]*\\})*[ \\t]*$/', $previous) !== 1
-            && preg_match('/^\\{\\$[A-Za-z0-9_][^}\\n]*\\}(?:\\{[^}\\n]*\\})*: \\S/', $previous) !== 1;
-    }
+    private const ITEM_MARKER = '/^[ \t]*(?:[-*+]|\d+[.)]|:|\[\^[^\]\n]+\]:)[ \t]+/';
 
     /**
-     * Whether `$offset` stands in the body of an open line block (`::: |`), whose lines are text (C2-B-239).
+     * Block shapes that never open a paragraph, so the line below them is no lazy line.
+     *
+     * @var list<string>
      */
-    public static function insideLineBlock(string $content, int $offset): bool
+    private const CLOSED_BLOCKS = [
+        '/^[ \t]*(?:#{1,6}|={1,6})[ \t]/',
+        '/^[ \t]*\*{3,}[ \t]*$/',
+        '/^[ \t]*\{[^}\n]*\}[ \t]*$/',
+        '/^[ \t]*(?:`{3,}|:{3,}|%{3,})/',
+        '/^[ \t]*\|/',
+        '/^[ \t]*::[A-Za-z_][A-Za-z0-9_-]*\[[^\n]*\](?:\{[^}\n]*\})*[ \t]*$/',
+        '/^\{\$[A-Za-z0-9_][^}\n]*\}(?:\{[^}\n]*\})*: \S/',
+    ];
+
+    /**
+     * The last document read by `states()` and its result.
+     *
+     * @var array{string, array<int, array{lazy: bool, lineBlock: bool}>}|null
+     */
+    private static ?array $cache = null;
+
+    /**
+     * For each line, keyed by the offset where it starts: whether it would be a lazy line of an open paragraph
+     * (C2-B-024, C2-B-239), and whether it stands in the body of a line block (`::: |`), whose lines are text. One
+     * pass over the document; the result of the last document is kept for the next pattern.
+     *
+     * @return array<int, array{lazy: bool, lineBlock: bool}>
+     */
+    public static function states(string $content): array
     {
-        $open = false;
-        foreach (explode("\n", substr($content, 0, $offset)) as $line) {
-            if (preg_match('/^[ \\t]*(:{3,})[ \\t]*\\|/', $line) === 1) {
-                $open = true;
-            } elseif ($open && preg_match('/^[ \\t]*:{3,}[ \\t]*$/', $line) === 1) {
+        if (self::$cache !== null && self::$cache[0] === $content) {
+            return self::$cache[1];
+        }
+        $states = [];
+        $open = $openInItem = $lineBlock = false;
+        $quotes = $offset = 0;
+        foreach (explode("\n", $content) as $line) {
+            $depth = strspn(str_replace([' ', "\t"], '', $line), '>');
+            $body = (string)preg_replace('/^[ \t]*(?:>[ \t]?)*/', '', $line);
+            $isItem = preg_match(self::ITEM_MARKER, $body) === 1;
+            // A new quote mark, or a sibling item below an item's paragraph, starts a block.
+            if ($depth > $quotes || ($open && $openInItem && $isItem)) {
                 $open = false;
+            }
+            $states[$offset] = ['lazy' => $open, 'lineBlock' => $lineBlock];
+            if (preg_match('/^[ \t]*:{3,}[ \t]*\|/', $body) === 1) {
+                $lineBlock = true;
+            } elseif ($lineBlock && preg_match('/^[ \t]*:{3,}[ \t]*$/', $body) === 1) {
+                $lineBlock = false;
+            }
+            if (trim($body) === '' || preg_match('/^[ \t]*(?:`{3,}|:{3,}|%{3,})/', $body) === 1) {
+                $open = false;
+            } elseif (!$open) {
+                $text = $isItem ? (string)preg_replace(self::ITEM_MARKER, '', $body) : $body;
+                $open = !self::closedBlock($text);
+                $openInItem = $isItem;
+            }
+            $quotes = $depth;
+            $offset += strlen($line) + 1;
+        }
+        self::$cache = [$content, $states];
+
+        return $states;
+    }
+
+    private static function closedBlock(string $text): bool
+    {
+        foreach (self::CLOSED_BLOCKS as $shape) {
+            if (preg_match($shape, $text) === 1) {
+                return true;
             }
         }
 
-        return $open;
+        return false;
     }
 
     private static function codeSpanEnd(string $text, int $from, int $run): ?int

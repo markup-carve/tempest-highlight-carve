@@ -58,6 +58,14 @@ final class CarveLanguageTest extends TestCase
         yield 'C2-B-119 glued div name' => [":::note\nbody\n:::\n", 'hl-comment">:::note', true];
     }
 
+    public function testManyLeafLinesAreAllHighlighted(): void
+    {
+        $highlighter = (new Highlighter())->addLanguage(new CarveLanguage());
+        $html = $highlighter->parse(str_repeat("::a[x]\n", 20000), 'carve');
+
+        self::assertSame(20000, substr_count($html, 'hl-keyword">::a[</span>'));
+    }
+
     public function testPublicRegistration(): void
     {
         $language = new CarveLanguage();

@@ -27,6 +27,7 @@ use Tempest\Highlight\Tokens\TokenTypeEnum;
 #[PatternTest(input: '{$v ID=x}: x', output: null)]
 #[PatternTest(input: '{#x}' . "\n\n" . '{$v}: value', output: '{$v}:')]
 #[PatternTest(input: '{$a}: x' . "\n" . '{$b}: y', output: '{$a}:')]
+#[PatternTest(input: '***' . "\n" . '{$v}: x', output: '{$v}:')]
 #[PatternTest(input: '{title="C#"}' . "\n" . '{$v}: x', output: '{$v}:')]
 #[PatternTest(input: '{$v id=x}: value', output: null)]
 #[PatternTest(input: '{$v}{id=x}: value', output: null)]
@@ -52,10 +53,11 @@ final readonly class CarveSnippetDefinitionPattern implements Pattern
     public function match(string $content): array
     {
         preg_match_all($this->getPattern(), $content, $candidates, PREG_OFFSET_CAPTURE);
+        $states = LineShape::states($content);
 
         $matches = array_filter(
             $candidates['match'] ?? [],
-            static fn (array $candidate): bool => !LineShape::continuesParagraph($content, $candidate[1], '')
+            static fn (array $candidate): bool => !$states[$candidate[1]]['lazy']
                 && !self::belowAnIdLine($content, $candidate[1]),
         );
 
@@ -67,14 +69,17 @@ final readonly class CarveSnippetDefinitionPattern implements Pattern
      */
     private static function belowAnIdLine(string $content, int $lineStart): bool
     {
-        $before = substr($content, 0, max(0, $lineStart - 1));
-        $newline = strrpos($before, "\n");
-        $previous = $newline === false ? $before : substr($before, $newline + 1);
-
+        if ($lineStart < 2) {
+            return false;
+        }
+        // The line above, found backwards from its end, without copying the document before it.
+        $newline = strrpos($content, "\n", $lineStart - 2 - strlen($content));
+        $from = $newline === false ? 0 : $newline + 1;
+        $previous = substr($content, $from, $lineStart - 1 - $from);
         $block = '/^[ \\t]*' . LineShape::ATTRIBUTE_BLOCK . '[ \\t]*$/';
         $nonIdBlock = '/^[ \\t]*\\{[ \\t]*' . LineShape::NON_ID_PART . '(?:[ \\t]+' . LineShape::NON_ID_PART . ')*[ \\t]*\\}[ \\t]*$/';
 
-        return $lineStart > 0 && preg_match($block, $previous) === 1 && preg_match($nonIdBlock, $previous) !== 1;
+        return preg_match($block, $previous) === 1 && preg_match($nonIdBlock, $previous) !== 1;
     }
 
     public function getTokenType(): TokenTypeEnum

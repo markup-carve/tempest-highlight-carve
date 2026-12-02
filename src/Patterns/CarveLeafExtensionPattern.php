@@ -29,6 +29,8 @@ use Tempest\Highlight\Tokens\TokenTypeEnum;
 #[PatternTest(input: '::embed[x]{disabled}{}', output: '::embed[')]
 #[PatternTest(input: '::: |' . "\n" . '::a[x]' . "\n" . ':::', output: null)]
 #[PatternTest(input: '::a[x]' . "\n" . '::b[y]', output: '::a[')]
+#[PatternTest(input: 'text' . "\n" . '# Head' . "\n" . '::a[x]', output: null)]
+#[PatternTest(input: '***' . "\n" . '::a[x]', output: '::a[')]
 #[PatternTest(input: 'text' . "\n" . '> ::embed[x]', output: '::embed[')]
 final readonly class CarveLeafExtensionPattern implements Pattern
 {
@@ -46,6 +48,7 @@ final readonly class CarveLeafExtensionPattern implements Pattern
     public function match(string $content): array
     {
         preg_match_all($this->getPattern(), $content, $candidates, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+        $states = LineShape::states($content);
         $matches = [];
         foreach ($candidates as $candidate) {
             [$prefix, $start] = $candidate['prefix'];
@@ -53,8 +56,8 @@ final readonly class CarveLeafExtensionPattern implements Pattern
             if (
                 $close === null
                 || preg_match('/^(?:' . LineShape::ATTRIBUTE_BLOCK . '|\\{\\})*[ \\t]*$/', substr($candidate['rest'][0], $close + 1)) !== 1
-                || LineShape::continuesParagraph($content, $start, $prefix)
-                || LineShape::insideLineBlock($content, $start)
+                || $states[$start]['lazy']
+                || $states[$start]['lineBlock']
             ) {
                 continue;
             }
