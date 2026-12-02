@@ -80,6 +80,7 @@ final class LineShape
         '/^[ \t]*\{\{[ \t][^}\n]*[ \t]\}\}[ \t]*$/',
         '/^[ \t]*(?:`{3,}|:{3,}|%{3,})/',
         '/^[ \t]*\|/',
+        '/^[ \t]*\*?\[(?!\^)[^\]\n]+\]:[ \t]/',
         '/^[ \t]*::[A-Za-z_][A-Za-z0-9_-]*\[[^\n]*\](?:\{[^}\n]*\})*[ \t]*$/',
         '/^\{\$[A-Za-z0-9_][^}\n]*\}(?:\{[^}\n]*\})*: \S/',
     ];
@@ -87,16 +88,17 @@ final class LineShape
     /**
      * The last document read by `states()` and its result.
      *
-     * @var array{string, array<int, array{lazy: bool, lineBlock: bool}>}|null
+     * @var array{string, array<int, array{lazy: bool, lineBlock: bool, inDiv: bool, belowId: bool}>}|null
      */
     private static ?array $cache = null;
 
     /**
      * For each line, keyed by the offset where it starts: whether it would be a lazy line of an open paragraph
-     * (C2-B-024, C2-B-239), and whether it stands in the body of a line block (`::: |`), whose lines are text. One
-     * pass over the document; the result of the last document is kept for the next pattern.
+     * (C2-B-024, C2-B-239), whether it stands in the body of a line block (`::: |`), whose lines are text, whether it
+     * stands in a div, and whether a run of attribute lines with an id stands directly above it. One pass over the
+     * document; the result of the last document is kept for the next pattern.
      *
-     * @return array<int, array{lazy: bool, lineBlock: bool}>
+     * @return array<int, array{lazy: bool, lineBlock: bool, inDiv: bool, belowId: bool}>
      */
     public static function states(string $content): array
     {
@@ -104,8 +106,8 @@ final class LineShape
             return self::$cache[1];
         }
         $states = [];
-        $open = $openInItem = $lineBlock = false;
-        $quotes = $offset = 0;
+        $open = $openInItem = $lineBlock = $pendingId = false;
+        $quotes = $offset = $divs = 0;
         foreach (explode("\n", $content) as $line) {
             $depth = strspn(str_replace([' ', "\t"], '', $line), '>');
             $body = (string)preg_replace('/^[ \t]*(?:>[ \t]?)*/', '', $line);
@@ -114,12 +116,19 @@ final class LineShape
             if ($depth > $quotes || ($open && $openInItem && $isItem)) {
                 $open = false;
             }
-            $states[$offset] = ['lazy' => $open, 'lineBlock' => $lineBlock];
+            $states[$offset] = ['lazy' => $open, 'lineBlock' => $lineBlock, 'inDiv' => $divs > 0, 'belowId' => $pendingId];
             if (preg_match('/^[ \t]*:{3,}[ \t]*\|/', $body) === 1) {
                 $lineBlock = true;
             } elseif ($lineBlock && preg_match('/^[ \t]*:{3,}[ \t]*$/', $body) === 1) {
                 $lineBlock = false;
             }
+            if (preg_match('/^[ \t]*:{3,}[ \t]*$/', $body) === 1) {
+                $divs = max(0, $divs - 1);
+            } elseif (preg_match('/^[ \t]*:{3,}[ \t]*\S/', $body) === 1) {
+                $divs++;
+            }
+            $attributeLine = !$open && preg_match('/^[ \t]*' . self::ATTRIBUTE_BLOCK . '[ \t]*$/', $body) === 1;
+            $pendingId = $attributeLine && ($pendingId || self::holdsId($body));
             if (preg_match('/^[ \t]*%%(?!%)/', $body) === 1) {
                 $open = $open && preg_match('/^[ \t]*%%[ \t]*#(?:end)?region\b/', $body) !== 1;
             } elseif (trim($body) === '' || preg_match('/^[ \t]*(?:`{3,}|:{3,}|%{3,})/', $body) === 1) {
@@ -135,6 +144,11 @@ final class LineShape
         self::$cache = [$content, $states];
 
         return $states;
+    }
+
+    private static function holdsId(string $line): bool
+    {
+        return preg_match('/^[ \t]*\{[ \t]*' . self::NON_ID_PART . '(?:[ \t]+' . self::NON_ID_PART . ')*[ \t]*\}[ \t]*$/', $line) !== 1;
     }
 
     private static function closedBlock(string $text): bool

@@ -28,6 +28,9 @@ use Tempest\Highlight\Tokens\TokenTypeEnum;
 #[PatternTest(input: '{#x}' . "\n\n" . '{$v}: value', output: '{$v}:')]
 #[PatternTest(input: '{$a}: x' . "\n" . '{$b}: y', output: '{$a}:')]
 #[PatternTest(input: '***' . "\n" . '{$v}: x', output: '{$v}:')]
+#[PatternTest(input: '::: d' . "\n" . '{$v}: X' . "\n" . ':::', output: null)]
+#[PatternTest(input: '{#i}' . "\n" . '{.k}' . "\n" . '{$v}: X', output: null)]
+#[PatternTest(input: '[r]: /u' . "\n" . '{$v}: X', output: '{$v}:')]
 #[PatternTest(input: '{id="a\\" b"}' . "\n" . '{$v}: x', output: null)]
 #[PatternTest(input: '{title="C#"}' . "\n" . '{$v}: x', output: '{$v}:')]
 #[PatternTest(input: '{$v id=x}: value', output: null)]
@@ -59,28 +62,11 @@ final readonly class CarveSnippetDefinitionPattern implements Pattern
         $matches = array_filter(
             $candidates['match'] ?? [],
             static fn (array $candidate): bool => !$states[$candidate[1]]['lazy']
-                && !self::belowAnIdLine($content, $candidate[1]),
+                && !$states[$candidate[1]]['belowId']
+                && !$states[$candidate[1]]['inDiv'],
         );
 
         return ['match' => array_values($matches)];
-    }
-
-    /**
-     * An attribute line with an id above the marker refuses the definition (C2-B-236).
-     */
-    private static function belowAnIdLine(string $content, int $lineStart): bool
-    {
-        if ($lineStart < 2) {
-            return false;
-        }
-        // The line above, found backwards from its end, without copying the document before it.
-        $newline = strrpos($content, "\n", $lineStart - 2 - strlen($content));
-        $from = $newline === false ? 0 : $newline + 1;
-        $previous = substr($content, $from, $lineStart - 1 - $from);
-        $block = '/^[ \\t]*' . LineShape::ATTRIBUTE_BLOCK . '[ \\t]*$/';
-        $nonIdBlock = '/^[ \\t]*\\{[ \\t]*' . LineShape::NON_ID_PART . '(?:[ \\t]+' . LineShape::NON_ID_PART . ')*[ \\t]*\\}[ \\t]*$/';
-
-        return preg_match($block, $previous) === 1 && preg_match($nonIdBlock, $previous) !== 1;
     }
 
     public function getTokenType(): TokenTypeEnum
