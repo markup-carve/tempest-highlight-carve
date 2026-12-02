@@ -49,6 +49,21 @@ final class CarveLanguageTest extends TestCase
         yield 'CC-112 region marker' => ["a\n%% #region x\nb", 'hl-comment', true];
         yield 'CC-893 glued header alignment removed' => ["|=< a |\n", 'hl-property">|=&lt;', false];
         yield 'CC-894 braced header alignment' => ["|={<} a |\n", 'hl-property">|={&lt;}', true];
+        yield 'C2-B-238 leaf extension line' => ["::youtube[dQw4w9WgXcQ]{title=\"T\"}\n", 'hl-keyword">::youtube[</span>', true];
+        yield 'C2-B-238 leaf form below text is text' => ["text\n::a[x] y\n", 'hl-keyword">::a[', false];
+        yield 'C2-B-236 snippet definition' => ['{$ver}: 0.2.0' . "\n", 'hl-type">{$ver}:</span>', true];
+        yield 'U-446 extension name ending in a hyphen' => [":a-[x]\n", 'hl-keyword', false];
+        yield 'C2-B-238 consecutive leaf lines' => ["::a[x]\n::b[y]\n", 'hl-keyword">::b[</span>', true];
+        yield 'C2-B-236 consecutive snippet definitions' => ['{$a}: x' . "\n" . '{$b}: y' . "\n", 'hl-type">{$b}:</span>', true];
+        yield 'C2-B-119 glued div name' => [":::note\nbody\n:::\n", 'hl-comment">:::note', true];
+    }
+
+    public function testManyLeafLinesAreAllHighlighted(): void
+    {
+        $highlighter = (new Highlighter())->addLanguage(new CarveLanguage());
+        $html = $highlighter->parse(str_repeat("::a[x]\n", 20000), 'carve');
+
+        self::assertSame(20000, substr_count($html, 'hl-keyword">::a[</span>'));
     }
 
     public function testPublicRegistration(): void
