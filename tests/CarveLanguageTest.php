@@ -60,6 +60,12 @@ final class CarveLanguageTest extends TestCase
         yield 'C2-B-232 typed metadata after line 1' => ["Text\n\n---toml\na = 1\n---\n", 'hl-comment">---toml', true];
         yield 'C2-B-232 typed opener below paragraph text' => ["Text\n---toml\n", 'hl-comment', false];
         yield 'C2-N-002 include in a sentence is text' => ["See {{ a.crv }} here.\n", 'hl-type', false];
+        yield 'U-068 nested emphasis' => ["/a /b/ c/\n", 'hl-generic">/a /b/ c/</span>', true];
+        yield 'U-068 nested strong' => ["*a *b* c*\n", 'hl-generic">*a *b* c*</span>', true];
+        yield 'C2-B-234 heading label continuation' => ["# A long\n  heading\n", 'hl-keyword">heading</span>', true];
+        yield 'C2-B-234 quoted heading continuation' => ["> # A\n>  b\n", 'hl-keyword">b</span>', true];
+        yield 'C2-B-234 column-0 line ends the label' => ["# A\nb\n", 'hl-keyword">b', false];
+        yield 'C2-B-234 fence line ends the label' => ["# A\n  ```\n", 'hl-keyword">```', false];
         yield 'C2-N-002 include line' => ["{{ a.crv }}\n", 'hl-type">{{ a.crv }}', true];
     }
 
