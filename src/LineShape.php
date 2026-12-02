@@ -132,7 +132,7 @@ final class LineShape
             // A code fence, comment block or metadata body is opaque: no line in it changes the state.
             if ($fence !== null) {
                 $states[$offset] = ['lazy' => false, 'lineBlock' => false, 'inDiv' => $divs > 0, 'belowId' => false, 'meta' => false, 'opaque' => true];
-                if ($fence === '---' ? preg_match('/^---[ \t]*$/', $line) === 1 : preg_match('/^[ \t]*(`{3,}|%{3,})[ \t]*$/', $body, $close) === 1 && $close[1][0] === $fence[0] && strlen($close[1]) >= strlen($fence)) {
+                if ($fence === '---' ? preg_match('/^---[ \t]*\r?$/', $line) === 1 : preg_match('/^[ \t]*(`{3,}|%{3,})[ \t]*$/', $body, $close) === 1 && $close[1][0] === $fence[0] && strlen($close[1]) >= strlen($fence)) {
                     $fence = null;
                     $blankAbove = false;
                 }

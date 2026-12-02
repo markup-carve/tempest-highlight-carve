@@ -29,6 +29,7 @@ use Tempest\Highlight\Tokens\TokenTypeEnum;
 #[PatternTest(input: '{{ a.crv }} x', output: null)]
 #[PatternTest(input: 'text' . "\n" . '{{ a.crv }}', output: null)]
 #[PatternTest(input: '::: |' . "\n" . '{{ a.crv }}' . "\n" . ':::', output: null)]
+#[PatternTest(input: "Text\r\n\r\n---yaml\r\nk: v\r\n---\r\n{{ a.crv }}", output: '{{ a.crv }}')]
 #[PatternTest(input: 'x {{ $v }} y', output: '{{ $v }}')]
 #[PatternTest(input: 'x {{  $v  }} y', output: '{{  $v  }}')]
 #[PatternTest(input: 'x {{$v}} y', output: null)]
