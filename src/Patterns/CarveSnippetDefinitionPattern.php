@@ -4,28 +4,56 @@ declare(strict_types=1);
 
 namespace MarkupCarve\TempestHighlight\Patterns;
 
+use MarkupCarve\TempestHighlight\LineShape;
 use Tempest\Highlight\IsPattern;
 use Tempest\Highlight\Pattern;
 use Tempest\Highlight\PatternTest;
 use Tempest\Highlight\Tokens\TokenTypeEnum;
 
 /**
- * Marker of a 0.2 snippet definition at column 0 (C2-B-236), painted like a snippet use.
+ * Marker of a 0.2 snippet definition at column 0 (C2-B-236), painted like a snippet use. Its attribute parts are
+ * classes and key=value pairs only, since an id refuses the definition, and the line is not a lazy paragraph line.
  */
 #[PatternTest(input: '{$ver}: 0.2.0', output: '{$ver}:')]
-#[PatternTest(input: '{$rel .badge}{.r}: [overview](/o)', output: '{$rel .badge}{.r}:')]
+#[PatternTest(input: '{$rel .badge}{.r key="a b"}: [overview](/o)', output: '{$rel .badge}{.r key="a b"}:')]
+#[PatternTest(input: '# Head' . "\n" . '{$v}: x', output: '{$v}:')]
+#[PatternTest(input: '{.k}' . "\n" . '{$v .c}: x', output: '{$v .c}:')]
 #[PatternTest(input: ' {$ver}: indented', output: null)]
 #[PatternTest(input: '{$ver}:', output: null)]
 #[PatternTest(input: '{$v #id}: x', output: null)]
+#[PatternTest(input: '{$v !bad}: x', output: null)]
+#[PatternTest(input: '{$v}{!bad}: x', output: null)]
 #[PatternTest(input: 'text' . "\n" . '{$v}: x', output: null)]
-#[PatternTest(input: 'text' . "\n\n" . '{$v}: x', output: '{$v}:')]
 final readonly class CarveSnippetDefinitionPattern implements Pattern
 {
     use IsPattern;
 
+    /**
+     * One attribute part a definition may hold: a class or a key=value pair.
+     *
+     * @var string
+     */
+    private const PART = '(?:\\.[A-Za-z0-9_-]+|[A-Za-z_][A-Za-z0-9_:-]*=(?:"[^"\\n]*"|\'[^\'\\n]*\'|[^\\s}"\']+))';
+
     public function getPattern(): string
     {
-        return '/(?<![^\\n]\\n)^(?<match>\\{\\$[A-Za-z0-9_][A-Za-z0-9_-]*(?:[ \\t]+[^#}\\n]*)?\\}(?:\\{[^#}\\n]*\\})*:)(?= [^\\n]*\\S)/m';
+        return '/^(?<match>\\{\\$[A-Za-z0-9_][A-Za-z0-9_-]*(?:[ \\t]+' . self::PART . ')*[ \\t]*\\}'
+            . '(?:\\{[ \\t]*' . self::PART . '(?:[ \\t]+' . self::PART . ')*[ \\t]*\\})*:)(?= [^\\n]*\\S)/m';
+    }
+
+    /**
+     * @return array{match: list<array{string, int}>}
+     */
+    public function match(string $content): array
+    {
+        preg_match_all($this->getPattern(), $content, $candidates, PREG_OFFSET_CAPTURE);
+
+        $matches = array_filter(
+            $candidates['match'] ?? [],
+            static fn (array $candidate): bool => !LineShape::continuesParagraph($content, $candidate[1], ''),
+        );
+
+        return ['match' => array_values($matches)];
     }
 
     public function getTokenType(): TokenTypeEnum
