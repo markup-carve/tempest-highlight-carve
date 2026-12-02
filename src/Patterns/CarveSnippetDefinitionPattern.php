@@ -28,6 +28,7 @@ use Tempest\Highlight\Tokens\TokenTypeEnum;
 #[PatternTest(input: '{#x}' . "\n\n" . '{$v}: value', output: '{$v}:')]
 #[PatternTest(input: '{$a}: x' . "\n" . '{$b}: y', output: '{$a}:')]
 #[PatternTest(input: '***' . "\n" . '{$v}: x', output: '{$v}:')]
+#[PatternTest(input: '{id="a\\" b"}' . "\n" . '{$v}: x', output: null)]
 #[PatternTest(input: '{title="C#"}' . "\n" . '{$v}: x', output: '{$v}:')]
 #[PatternTest(input: '{$v id=x}: value', output: null)]
 #[PatternTest(input: '{$v}{id=x}: value', output: null)]

@@ -24,7 +24,7 @@ final class LineShape
      *
      * @var string
      */
-    public const ATTRIBUTE_PART = '(?:#[A-Za-z0-9_-]+|(?i:id)=(?:"[^"\\n]*"|\'[^\'\\n]*\'|[^\\s}]+)|(?i:id)(?=[\\s}])|' . self::NON_ID_PART . ')';
+    public const ATTRIBUTE_PART = '(?:#[A-Za-z0-9_-]+|(?i:id)=(?:"(?:\\\\.|[^"\\\\\\n])*"|\'(?:\\\\.|[^\'\\\\\\n])*\'|[^\\s}]+)|(?i:id)(?=[\\s}])|' . self::NON_ID_PART . ')';
 
     /**
      * A whole attribute block (C2-I-028).
@@ -77,7 +77,7 @@ final class LineShape
     private const CLOSED_BLOCKS = [
         '/^[ \t]*(?:#{1,6}|={1,6})[ \t]/',
         '/^[ \t]*\*{3,}[ \t]*$/',
-        '/^[ \t]*\{[^}\n]*\}[ \t]*$/',
+        '/^[ \t]*\{\{[ \t][^}\n]*[ \t]\}\}[ \t]*$/',
         '/^[ \t]*(?:`{3,}|:{3,}|%{3,})/',
         '/^[ \t]*\|/',
         '/^[ \t]*::[A-Za-z_][A-Za-z0-9_-]*\[[^\n]*\](?:\{[^}\n]*\})*[ \t]*$/',
@@ -120,7 +120,9 @@ final class LineShape
             } elseif ($lineBlock && preg_match('/^[ \t]*:{3,}[ \t]*$/', $body) === 1) {
                 $lineBlock = false;
             }
-            if (trim($body) === '' || preg_match('/^[ \t]*(?:`{3,}|:{3,}|%{3,})/', $body) === 1) {
+            if (preg_match('/^[ \t]*%%(?!%)/', $body) === 1) {
+                $open = $open && preg_match('/^[ \t]*%%[ \t]*#(?:end)?region\b/', $body) !== 1;
+            } elseif (trim($body) === '' || preg_match('/^[ \t]*(?:`{3,}|:{3,}|%{3,})/', $body) === 1) {
                 $open = false;
             } elseif (!$open) {
                 $text = $isItem ? (string)preg_replace(self::ITEM_MARKER, '', $body) : $body;
@@ -137,6 +139,9 @@ final class LineShape
 
     private static function closedBlock(string $text): bool
     {
+        if (preg_match('/^[ \t]*' . self::ATTRIBUTE_BLOCK . '[ \t]*$/', $text) === 1) {
+            return true;
+        }
         foreach (self::CLOSED_BLOCKS as $shape) {
             if (preg_match($shape, $text) === 1) {
                 return true;
