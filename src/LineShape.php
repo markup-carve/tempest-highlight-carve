@@ -64,8 +64,8 @@ final class LineShape
 
     /**
      * Whether the line that starts at `$lineStart` would be a lazy line of a paragraph on the line above: that line,
-     * after the same quote markers, holds text that is no heading, attribute line or fence. Below a list item, a
-     * line that starts a sibling item is no lazy line.
+     * after the same quote markers, holds text that is no heading, attribute line, fence, leaf extension line or
+     * snippet definition. Below a list item, a line that starts a sibling item is no lazy line.
      */
     public static function continuesParagraph(string $content, int $lineStart, string $prefix): bool
     {
@@ -90,7 +90,26 @@ final class LineShape
         return trim($previous) !== ''
             && preg_match('/^[ \\t]*(?:#{1,6}|={1,6})[ \\t]/', $previous) !== 1
             && preg_match('/^[ \\t]*\\{[^}\\n]*\\}[ \\t]*$/', $previous) !== 1
-            && preg_match('/^[ \\t]*(?:`{3,}|:{3,}|%{3,})/', $previous) !== 1;
+            && preg_match('/^[ \\t]*(?:`{3,}|:{3,}|%{3,})/', $previous) !== 1
+            && preg_match('/^[ \\t]*::[A-Za-z_][A-Za-z0-9_-]*\\[[^\\n]*\\](?:\\{[^}\\n]*\\})*[ \\t]*$/', $previous) !== 1
+            && preg_match('/^\\{\\$[A-Za-z0-9_][^}\\n]*\\}(?:\\{[^}\\n]*\\})*: \\S/', $previous) !== 1;
+    }
+
+    /**
+     * Whether `$offset` stands in the body of an open line block (`::: |`), whose lines are text (C2-B-239).
+     */
+    public static function insideLineBlock(string $content, int $offset): bool
+    {
+        $open = false;
+        foreach (explode("\n", substr($content, 0, $offset)) as $line) {
+            if (preg_match('/^[ \\t]*(:{3,})[ \\t]*\\|/', $line) === 1) {
+                $open = true;
+            } elseif ($open && preg_match('/^[ \\t]*:{3,}[ \\t]*$/', $line) === 1) {
+                $open = false;
+            }
+        }
+
+        return $open;
     }
 
     private static function codeSpanEnd(string $text, int $from, int $run): ?int

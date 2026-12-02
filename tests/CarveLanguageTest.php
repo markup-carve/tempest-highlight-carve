@@ -53,6 +53,8 @@ final class CarveLanguageTest extends TestCase
         yield 'C2-B-238 leaf form below text is text' => ["text\n::a[x] y\n", 'hl-keyword">::a[', false];
         yield 'C2-B-236 snippet definition' => ['{$ver}: 0.2.0' . "\n", 'hl-type">{$ver}:</span>', true];
         yield 'U-446 extension name ending in a hyphen' => [":a-[x]\n", 'hl-keyword', false];
+        yield 'C2-B-238 consecutive leaf lines' => ["::a[x]\n::b[y]\n", 'hl-keyword">::b[</span>', true];
+        yield 'C2-B-236 consecutive snippet definitions' => ['{$a}: x' . "\n" . '{$b}: y' . "\n", 'hl-type">{$b}:</span>', true];
         yield 'C2-B-119 glued div name' => [":::note\nbody\n:::\n", 'hl-comment">:::note', true];
     }
 

@@ -25,6 +25,8 @@ use Tempest\Highlight\Tokens\TokenTypeEnum;
 #[PatternTest(input: '{$v}{!bad}: x', output: null)]
 #[PatternTest(input: '{$v disabled :en}: x', output: '{$v disabled :en}:')]
 #[PatternTest(input: '{$v ID=x}: x', output: null)]
+#[PatternTest(input: '{#x}' . "\n\n" . '{$v}: value', output: '{$v}:')]
+#[PatternTest(input: '{$a}: x' . "\n" . '{$b}: y', output: '{$a}:')]
 #[PatternTest(input: '{title="C#"}' . "\n" . '{$v}: x', output: '{$v}:')]
 #[PatternTest(input: '{$v id=x}: value', output: null)]
 #[PatternTest(input: '{$v}{id=x}: value', output: null)]
@@ -65,7 +67,7 @@ final readonly class CarveSnippetDefinitionPattern implements Pattern
      */
     private static function belowAnIdLine(string $content, int $lineStart): bool
     {
-        $before = rtrim(substr($content, 0, $lineStart), "\n");
+        $before = substr($content, 0, max(0, $lineStart - 1));
         $newline = strrpos($before, "\n");
         $previous = $newline === false ? $before : substr($before, $newline + 1);
 
