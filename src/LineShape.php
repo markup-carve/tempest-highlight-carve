@@ -10,14 +10,24 @@ namespace MarkupCarve\TempestHighlight;
 final class LineShape
 {
     /**
-     * One part of an attribute block: an id, a class or a key=value pair (C2-I-028).
+     * An attribute part other than an id (C2-I-029 to C2-I-033): a class, a language, a key=value pair or a bare
+     * key, whose key is not `id`.
      *
      * @var string
      */
-    public const ATTRIBUTE_PART = '(?:#[A-Za-z0-9_:-]+|\\.[A-Za-z0-9_-]+|[A-Za-z_][A-Za-z0-9_:-]*=(?:"[^"\\n]*"|\'[^\'\\n]*\'|[^\\s}"\']+))';
+    public const NON_ID_PART = '(?:\\.[A-Za-z0-9_-]+|:(?:[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)?'
+        . '|(?!(?i:id)(?:=|[\\s}]))[A-Za-z_][A-Za-z0-9_-]*=(?:"(?:\\\\.|[^"\\\\\\n])*"|\'(?:\\\\.|[^\'\\\\\\n])*\'|[^\\s"\'\\\\|}]+)'
+        . '|(?!(?i:id)(?:=|[\\s}]))[A-Za-z][A-Za-z0-9_-]*)';
 
     /**
-     * A whole attribute block.
+     * Any attribute part, an id included.
+     *
+     * @var string
+     */
+    public const ATTRIBUTE_PART = '(?:#[A-Za-z0-9_-]+|(?i:id)=(?:"[^"\\n]*"|\'[^\'\\n]*\'|[^\\s}]+)|(?i:id)(?=[\\s}])|' . self::NON_ID_PART . ')';
+
+    /**
+     * A whole attribute block (C2-I-028).
      *
      * @var string
      */
@@ -66,6 +76,10 @@ final class LineShape
         $newline = strrpos($before, "\n");
         $previous = $newline === false ? $before : substr($before, $newline + 1);
         $quotes = substr_count($prefix, '>');
+        // A quote marker the line above does not have starts a new block.
+        if ($quotes > strspn(str_replace([' ', "\t"], '', $previous), '>')) {
+            return false;
+        }
         $previous = (string)preg_replace('/^[ \\t]*(?:>[ \\t]?){0,' . $quotes . '}/', '', $previous);
 
         $marker = '[ \\t]*(?:[-*+]|\\d+[.)]|:|\\[\\^[^\\]\\n]+\\]:)[ \\t]';

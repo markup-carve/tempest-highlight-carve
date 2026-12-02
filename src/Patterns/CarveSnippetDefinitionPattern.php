@@ -23,6 +23,9 @@ use Tempest\Highlight\Tokens\TokenTypeEnum;
 #[PatternTest(input: '{$v #id}: x', output: null)]
 #[PatternTest(input: '{$v !bad}: x', output: null)]
 #[PatternTest(input: '{$v}{!bad}: x', output: null)]
+#[PatternTest(input: '{$v disabled :en}: x', output: '{$v disabled :en}:')]
+#[PatternTest(input: '{$v ID=x}: x', output: null)]
+#[PatternTest(input: '{title="C#"}' . "\n" . '{$v}: x', output: '{$v}:')]
 #[PatternTest(input: '{$v id=x}: value', output: null)]
 #[PatternTest(input: '{$v}{id=x}: value', output: null)]
 #[PatternTest(input: '{#x}' . "\n" . '{$v}: value', output: null)]
@@ -33,17 +36,12 @@ final readonly class CarveSnippetDefinitionPattern implements Pattern
 {
     use IsPattern;
 
-    /**
-     * One attribute part a definition may hold: a class or a key=value pair.
-     *
-     * @var string
-     */
-    private const PART = '(?:\\.[A-Za-z0-9_-]+|(?!id=)[A-Za-z_][A-Za-z0-9_:-]*=(?:"[^"\\n]*"|\'[^\'\\n]*\'|[^\\s}"\']+))';
-
     public function getPattern(): string
     {
-        return '/^(?<match>\\{\\$[A-Za-z0-9_][A-Za-z0-9_-]*(?: +' . self::PART . ')*\\}'
-            . '(?:\\{[ \\t]*' . self::PART . '(?:[ \\t]+' . self::PART . ')*[ \\t]*\\})*:)(?= [^\\n]*\\S)/m';
+        $part = LineShape::NON_ID_PART;
+
+        return '/^(?<match>\\{\\$[A-Za-z0-9_][A-Za-z0-9_-]*(?: +' . $part . ')*\\}'
+            . '(?:\\{[ \\t]*' . $part . '(?:[ \\t]+' . $part . ')*[ \\t]*\\})*:)(?= [^\\n]*\\S)/m';
     }
 
     /**
@@ -71,7 +69,10 @@ final readonly class CarveSnippetDefinitionPattern implements Pattern
         $newline = strrpos($before, "\n");
         $previous = $newline === false ? $before : substr($before, $newline + 1);
 
-        return $lineStart > 0 && preg_match('/^[ \\t]*\\{[^}\\n]*(?:#|\\bid=)[^}\\n]*\\}[ \\t]*$/', $previous) === 1;
+        $block = '/^[ \\t]*' . LineShape::ATTRIBUTE_BLOCK . '[ \\t]*$/';
+        $nonIdBlock = '/^[ \\t]*\\{[ \\t]*' . LineShape::NON_ID_PART . '(?:[ \\t]+' . LineShape::NON_ID_PART . ')*[ \\t]*\\}[ \\t]*$/';
+
+        return $lineStart > 0 && preg_match($block, $previous) === 1 && preg_match($nonIdBlock, $previous) !== 1;
     }
 
     public function getTokenType(): TokenTypeEnum
