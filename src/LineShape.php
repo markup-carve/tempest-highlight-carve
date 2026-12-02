@@ -138,8 +138,11 @@ final class LineShape
             } elseif (preg_match('/^[ \t]*:{3,}[ \t]*\S/', $body) === 1) {
                 $divs++;
             }
-            $attributeLine = !$open && preg_match('/^[ \t]*' . self::ATTRIBUTE_BLOCK . '[ \t]*$/', $body) === 1;
-            $pendingId = $attributeLine && ($pendingId || self::holdsId($body));
+            // A run of attribute lines carries its id down; a comment line inside the run keeps it.
+            $attributeLine = !$open && preg_match('/^[ \t]*(?:' . self::ATTRIBUTE_BLOCK . ')+[ \t]*$/', $body) === 1;
+            if (preg_match('/^[ \t]*%%(?!%)/', $body) !== 1) {
+                $pendingId = $attributeLine && ($pendingId || self::holdsId($body));
+            }
             if (preg_match('/^[ \t]*(`{3,}|%{3,})/', $body, $opener) === 1) {
                 $fence = $opener[1];
             }
@@ -165,12 +168,14 @@ final class LineShape
 
     private static function holdsId(string $line): bool
     {
-        return preg_match('/^[ \t]*\{[ \t]*' . self::NON_ID_PART . '(?:[ \t]+' . self::NON_ID_PART . ')*[ \t]*\}[ \t]*$/', $line) !== 1;
+        $block = '\{[ \t]*' . self::NON_ID_PART . '(?:[ \t]+' . self::NON_ID_PART . ')*[ \t]*\}';
+
+        return preg_match('/^[ \t]*(?:' . $block . ')+[ \t]*$/', $line) !== 1;
     }
 
     private static function closedBlock(string $text): bool
     {
-        if (preg_match('/^[ \t]*' . self::ATTRIBUTE_BLOCK . '[ \t]*$/', $text) === 1) {
+        if (preg_match('/^[ \t]*(?:' . self::ATTRIBUTE_BLOCK . ')+[ \t]*$/', $text) === 1) {
             return true;
         }
         foreach (self::CLOSED_BLOCKS as $shape) {
