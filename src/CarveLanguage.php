@@ -34,6 +34,7 @@ use MarkupCarve\TempestHighlight\Patterns\CarveIncludePattern;
 use MarkupCarve\TempestHighlight\Patterns\CarveInlineCodePattern;
 use MarkupCarve\TempestHighlight\Patterns\CarveInlineDirectivePattern;
 use MarkupCarve\TempestHighlight\Patterns\CarveItalicPattern;
+use MarkupCarve\TempestHighlight\Patterns\CarveLeafExtensionPattern;
 use MarkupCarve\TempestHighlight\Patterns\CarveLinkPattern;
 use MarkupCarve\TempestHighlight\Patterns\CarveMathPattern;
 use MarkupCarve\TempestHighlight\Patterns\CarveMentionPattern;
@@ -41,6 +42,7 @@ use MarkupCarve\TempestHighlight\Patterns\CarveOrderedListMarkerPattern;
 use MarkupCarve\TempestHighlight\Patterns\CarveRawInlinePattern;
 use MarkupCarve\TempestHighlight\Patterns\CarveReferenceDefinitionPattern;
 use MarkupCarve\TempestHighlight\Patterns\CarveSmartTypographyPattern;
+use MarkupCarve\TempestHighlight\Patterns\CarveSnippetDefinitionPattern;
 use MarkupCarve\TempestHighlight\Patterns\CarveSpanPattern;
 use MarkupCarve\TempestHighlight\Patterns\CarveStrikePattern;
 use MarkupCarve\TempestHighlight\Patterns\CarveSubscriptPattern;
@@ -109,11 +111,13 @@ class CarveLanguage extends BaseLanguage
                 new CarveTableHeaderCellPattern(),
                 new CarveTableCellPattern(),
                 new CarveReferenceDefinitionPattern(),
+                new CarveSnippetDefinitionPattern(),
                 new CarveIncludePattern(),
                 new CarveEscapePattern(),
                 new CarveRawInlinePattern(),
                 new CarveMathPattern(),
                 new CarveInlineCodePattern(),
+                new CarveLeafExtensionPattern(),
                 new CarveInlineDirectivePattern(),
                 new CarveCrossReferencePattern(),
                 new CarveAutolinkPattern(),

@@ -14,13 +14,15 @@ use Tempest\Highlight\Tokens\TokenTypeEnum;
  */
 #[PatternTest(input: '{#intro .featured}', output: '{#intro .featured}')]
 #[PatternTest(input: '{.c}', output: '{.c}')]
+#[PatternTest(input: '::youtube[x]{title="T" width=640}', output: '{title="T" width=640}')]
+#[PatternTest(input: 'a {=mark=} b', output: null)]
 final readonly class CarveAttributeBlockPattern implements Pattern
 {
     use IsPattern;
 
     public function getPattern(): string
     {
-        return '(?<match>\\{[#.][^}\\n]*\\})';
+        return '(?<match>\\{(?:[#.]|[A-Za-z_][A-Za-z0-9_:-]*=)[^}\\n]*\\})';
     }
 
     public function getTokenType(): TokenTypeEnum
