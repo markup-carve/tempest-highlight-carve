@@ -10,6 +10,20 @@ namespace MarkupCarve\TempestHighlight;
 final class LineShape
 {
     /**
+     * One part of an attribute block: an id, a class or a key=value pair (C2-I-028).
+     *
+     * @var string
+     */
+    public const ATTRIBUTE_PART = '(?:#[A-Za-z0-9_:-]+|\\.[A-Za-z0-9_-]+|[A-Za-z_][A-Za-z0-9_:-]*=(?:"[^"\\n]*"|\'[^\'\\n]*\'|[^\\s}"\']+))';
+
+    /**
+     * A whole attribute block.
+     *
+     * @var string
+     */
+    public const ATTRIBUTE_BLOCK = '\\{[ \\t]*' . self::ATTRIBUTE_PART . '(?:[ \\t]+' . self::ATTRIBUTE_PART . ')*[ \\t]*\\}';
+
+    /**
      * The offset in `$rest`, the text after an opening `[`, of the `]` that closes it: brackets nest, a backslash
      * escapes one, and a code span hides them (C2-B-238).
      */
@@ -40,7 +54,8 @@ final class LineShape
 
     /**
      * Whether the line that starts at `$lineStart` would be a lazy line of a paragraph on the line above: that line,
-     * after the same quote markers, holds text that is no heading, attribute line or fence.
+     * after the same quote markers, holds text that is no heading, attribute line or fence. Below a list item, a
+     * line that starts a sibling item is no lazy line.
      */
     public static function continuesParagraph(string $content, int $lineStart, string $prefix): bool
     {
@@ -52,6 +67,11 @@ final class LineShape
         $previous = $newline === false ? $before : substr($before, $newline + 1);
         $quotes = substr_count($prefix, '>');
         $previous = (string)preg_replace('/^[ \\t]*(?:>[ \\t]?){0,' . $quotes . '}/', '', $previous);
+
+        $marker = '[ \\t]*(?:[-*+]|\\d+[.)]|:|\\[\\^[^\\]\\n]+\\]:)[ \\t]';
+        if (preg_match('/' . $marker . '/', $prefix) === 1 && preg_match('/^' . $marker . '/', $previous) === 1) {
+            return false;
+        }
 
         return trim($previous) !== ''
             && preg_match('/^[ \\t]*(?:#{1,6}|={1,6})[ \\t]/', $previous) !== 1

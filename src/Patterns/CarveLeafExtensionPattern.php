@@ -23,6 +23,9 @@ use Tempest\Highlight\Tokens\TokenTypeEnum;
 #[PatternTest(input: '::a[[x]', output: null)]
 #[PatternTest(input: '::a[x]oops]', output: null)]
 #[PatternTest(input: 'text' . "\n" . '::a[x]', output: null)]
+#[PatternTest(input: 'text' . "\n" . '- ::a[x]', output: null)]
+#[PatternTest(input: '- a' . "\n" . '- ::a[x]', output: '::a[')]
+#[PatternTest(input: '::a[x]{bad!}', output: null)]
 final readonly class CarveLeafExtensionPattern implements Pattern
 {
     use IsPattern;
@@ -45,8 +48,8 @@ final readonly class CarveLeafExtensionPattern implements Pattern
             $close = LineShape::closingBracket($candidate['rest'][0]);
             if (
                 $close === null
-                || preg_match('/^(?:\\{[^}\\n]*\\})*[ \\t]*$/', substr($candidate['rest'][0], $close + 1)) !== 1
-                || (trim($prefix, " \t>") === '' && LineShape::continuesParagraph($content, $start, $prefix))
+                || preg_match('/^(?:' . LineShape::ATTRIBUTE_BLOCK . ')*[ \\t]*$/', substr($candidate['rest'][0], $close + 1)) !== 1
+                || LineShape::continuesParagraph($content, $start, $prefix)
             ) {
                 continue;
             }

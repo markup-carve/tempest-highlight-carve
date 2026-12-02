@@ -23,6 +23,11 @@ use Tempest\Highlight\Tokens\TokenTypeEnum;
 #[PatternTest(input: '{$v #id}: x', output: null)]
 #[PatternTest(input: '{$v !bad}: x', output: null)]
 #[PatternTest(input: '{$v}{!bad}: x', output: null)]
+#[PatternTest(input: '{$v id=x}: value', output: null)]
+#[PatternTest(input: '{$v}{id=x}: value', output: null)]
+#[PatternTest(input: '{#x}' . "\n" . '{$v}: value', output: null)]
+#[PatternTest(input: '{$v }: x', output: null)]
+#[PatternTest(input: '{$v' . "\t" . '.c}: x', output: null)]
 #[PatternTest(input: 'text' . "\n" . '{$v}: x', output: null)]
 final readonly class CarveSnippetDefinitionPattern implements Pattern
 {
@@ -33,11 +38,11 @@ final readonly class CarveSnippetDefinitionPattern implements Pattern
      *
      * @var string
      */
-    private const PART = '(?:\\.[A-Za-z0-9_-]+|[A-Za-z_][A-Za-z0-9_:-]*=(?:"[^"\\n]*"|\'[^\'\\n]*\'|[^\\s}"\']+))';
+    private const PART = '(?:\\.[A-Za-z0-9_-]+|(?!id=)[A-Za-z_][A-Za-z0-9_:-]*=(?:"[^"\\n]*"|\'[^\'\\n]*\'|[^\\s}"\']+))';
 
     public function getPattern(): string
     {
-        return '/^(?<match>\\{\\$[A-Za-z0-9_][A-Za-z0-9_-]*(?:[ \\t]+' . self::PART . ')*[ \\t]*\\}'
+        return '/^(?<match>\\{\\$[A-Za-z0-9_][A-Za-z0-9_-]*(?: +' . self::PART . ')*\\}'
             . '(?:\\{[ \\t]*' . self::PART . '(?:[ \\t]+' . self::PART . ')*[ \\t]*\\})*:)(?= [^\\n]*\\S)/m';
     }
 
@@ -50,10 +55,23 @@ final readonly class CarveSnippetDefinitionPattern implements Pattern
 
         $matches = array_filter(
             $candidates['match'] ?? [],
-            static fn (array $candidate): bool => !LineShape::continuesParagraph($content, $candidate[1], ''),
+            static fn (array $candidate): bool => !LineShape::continuesParagraph($content, $candidate[1], '')
+                && !self::belowAnIdLine($content, $candidate[1]),
         );
 
         return ['match' => array_values($matches)];
+    }
+
+    /**
+     * An attribute line with an id above the marker refuses the definition (C2-B-236).
+     */
+    private static function belowAnIdLine(string $content, int $lineStart): bool
+    {
+        $before = rtrim(substr($content, 0, $lineStart), "\n");
+        $newline = strrpos($before, "\n");
+        $previous = $newline === false ? $before : substr($before, $newline + 1);
+
+        return $lineStart > 0 && preg_match('/^[ \\t]*\\{[^}\\n]*(?:#|\\bid=)[^}\\n]*\\}[ \\t]*$/', $previous) === 1;
     }
 
     public function getTokenType(): TokenTypeEnum
