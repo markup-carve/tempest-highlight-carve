@@ -33,6 +33,7 @@ use Tempest\Highlight\Tokens\TokenTypeEnum;
 #[PatternTest(input: 'x {{ $v }} y', output: '{{ $v }}')]
 #[PatternTest(input: 'x {{  $v  }} y', output: '{{  $v  }}')]
 #[PatternTest(input: 'x {{$v}} y', output: null)]
+#[PatternTest(input: '---yaml' . "\n" . 'k: {{ $v }}' . "\n" . '---', output: null)]
 #[PatternTest(input: 'x {{' . "\t" . '$v }} y', output: null)]
 #[PatternTest(input: 'x {{ $v @shift:1 }} y', output: null)]
 final readonly class CarveIncludePattern implements Pattern
@@ -60,7 +61,9 @@ final readonly class CarveIncludePattern implements Pattern
         }
         preg_match_all('/(?<!\\\\)\\{\\{ +\\$[A-Za-z0-9_][A-Za-z0-9_-]* +\\}\\}/', $content, $uses, PREG_OFFSET_CAPTURE);
         foreach ($uses[0] as $use) {
-            if (!in_array($use, $matches, true)) {
+            $lineStart = strrpos(substr($content, 0, $use[1]), "\n");
+            $lineStart = $lineStart === false ? 0 : $lineStart + 1;
+            if (!$states[$lineStart]['opaque'] && !in_array($use, $matches, true)) {
                 $matches[] = $use;
             }
         }
