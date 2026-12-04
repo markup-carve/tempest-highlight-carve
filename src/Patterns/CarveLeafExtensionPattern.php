@@ -1,0 +1,82 @@
+<?php
+
+declare(strict_types=1);
+
+namespace MarkupCarve\TempestHighlight\Patterns;
+
+use MarkupCarve\TempestHighlight\LineShape;
+use Tempest\Highlight\IsPattern;
+use Tempest\Highlight\Pattern;
+use Tempest\Highlight\PatternTest;
+use Tempest\Highlight\Tokens\TokenTypeEnum;
+
+/**
+ * Name and opening bracket of a 0.2 leaf extension line (C2-B-238): `::name[label]` with its matching `]` and glued
+ * attribute blocks alone on the line, not as a lazy line below paragraph text (C2-B-239).
+ */
+#[PatternTest(input: '::youtube[dQw4w9WgXcQ]{title="T" width=640}', output: '::youtube[')]
+#[PatternTest(input: '> ::embed[]', output: '::embed[')]
+#[PatternTest(input: '- ::embed[x]', output: '::embed[')]
+#[PatternTest(input: '# Head' . "\n" . '::a[x]', output: '::a[')]
+#[PatternTest(input: '::a[x] y', output: null)]
+#[PatternTest(input: '::a-[x]', output: null)]
+#[PatternTest(input: '::a[[x]', output: null)]
+#[PatternTest(input: '::a[x]oops]', output: null)]
+#[PatternTest(input: 'text' . "\n" . '::a[x]', output: null)]
+#[PatternTest(input: 'text' . "\n" . '- ::a[x]', output: null)]
+#[PatternTest(input: '- a' . "\n" . '- ::a[x]', output: '::a[')]
+#[PatternTest(input: '::a[x]{bad!}', output: null)]
+#[PatternTest(input: '::embed[x]{disabled}{}', output: '::embed[')]
+#[PatternTest(input: '::: |' . "\n" . '::a[x]' . "\n" . ':::', output: null)]
+#[PatternTest(input: '::a[x]' . "\n" . '::b[y]', output: '::a[')]
+#[PatternTest(input: 'text' . "\n" . '# Head' . "\n" . '::a[x]', output: null)]
+#[PatternTest(input: '***' . "\n" . '::a[x]', output: '::a[')]
+#[PatternTest(input: '[r]: /u' . "\n" . '::a[x]', output: '::a[')]
+#[PatternTest(input: 'text' . "\n" . '***' . "\n" . '::a[x]', output: '::a[')]
+#[PatternTest(input: '```' . "\n" . '::: |' . "\n" . '```' . "\n" . '::a[x]', output: '::a[')]
+#[PatternTest(input: '{not attr!}' . "\n" . '::a[x]', output: null)]
+#[PatternTest(input: '%% note' . "\n" . '::a[x]', output: '::a[')]
+#[PatternTest(input: '{{ $v }}' . "\n" . '::a[x]', output: '::a[')]
+#[PatternTest(input: 'text' . "\n" . '> ::embed[x]', output: '::embed[')]
+#[PatternTest(input: '![alt](/x)' . "\n" . '::a[x]', output: null)]
+#[PatternTest(input: '$$`x`' . "\n" . '::a[x]', output: null)]
+final readonly class CarveLeafExtensionPattern implements Pattern
+{
+    use IsPattern;
+
+    public function getPattern(): string
+    {
+        return '/^(?<prefix>[ \\t]*(?:>[ \\t]?|(?:[-*+]|\\d+[.)]|:|\\[\\^[^\\]\\n]+\\]:)[ \\t]+)*)'
+            . '(?<match>::[A-Za-z_][A-Za-z0-9_-]*(?<![_-])\\[)(?<rest>[^\\n]*)$/m';
+    }
+
+    /**
+     * @return array{match: list<array{string, int}>}
+     */
+    public function match(string $content): array
+    {
+        preg_match_all($this->getPattern(), $content, $candidates, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+        $states = LineShape::states($content);
+        $matches = [];
+        foreach ($candidates as $candidate) {
+            [$prefix, $start] = $candidate['prefix'];
+            $close = LineShape::closingBracket($candidate['rest'][0]);
+            if (
+                $close === null
+                || preg_match('/^(?:' . LineShape::ATTRIBUTE_BLOCK . '|\\{\\})*[ \\t]*$/', substr($candidate['rest'][0], $close + 1)) !== 1
+                || $states[$start]['lazy']
+                || $states[$start]['lineBlock']
+            ) {
+                continue;
+            }
+            $matches[] = $candidate['match'];
+        }
+
+        return ['match' => $matches];
+    }
+
+    public function getTokenType(): TokenTypeEnum
+    {
+        return TokenTypeEnum::KEYWORD;
+    }
+}

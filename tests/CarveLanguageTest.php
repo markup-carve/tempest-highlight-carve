@@ -49,6 +49,32 @@ final class CarveLanguageTest extends TestCase
         yield 'CC-112 region marker' => ["a\n%% #region x\nb", 'hl-comment', true];
         yield 'CC-893 glued header alignment removed' => ["|=< a |\n", 'hl-property">|=&lt;', false];
         yield 'CC-894 braced header alignment' => ["|={<} a |\n", 'hl-property">|={&lt;}', true];
+        yield 'C2-B-238 leaf extension line' => ["::youtube[dQw4w9WgXcQ]{title=\"T\"}\n", 'hl-keyword">::youtube[</span>', true];
+        yield 'C2-B-238 leaf form below text is text' => ["text\n::a[x] y\n", 'hl-keyword">::a[', false];
+        yield 'C2-B-236 snippet definition' => ['{$ver}: 0.2.0' . "\n", 'hl-type">{$ver}:</span>', true];
+        yield 'U-446 extension name ending in a hyphen' => [":a-[x]\n", 'hl-keyword', false];
+        yield 'C2-B-238 consecutive leaf lines' => ["::a[x]\n::b[y]\n", 'hl-keyword">::b[</span>', true];
+        yield 'C2-B-236 consecutive snippet definitions' => ['{$a}: x' . "\n" . '{$b}: y' . "\n", 'hl-type">{$b}:</span>', true];
+        yield 'C2-B-119 glued div name' => [":::note\nbody\n:::\n", 'hl-comment">:::note', true];
+        yield 'C2-B-119 glued label is text' => [":::[x]\n", 'hl-comment', false];
+        yield 'C2-B-232 typed metadata after line 1' => ["Text\n\n---toml\na = 1\n---\n", 'hl-comment">---toml', true];
+        yield 'C2-B-232 typed opener below paragraph text' => ["Text\n---toml\n", 'hl-comment', false];
+        yield 'C2-N-002 include in a sentence is text' => ["See {{ a.crv }} here.\n", 'hl-type', false];
+        yield 'U-068 nested emphasis' => ["/a /b/ c/\n", 'hl-generic">/a /b/ c/</span>', true];
+        yield 'U-068 nested strong' => ["*a *b* c*\n", 'hl-generic">*a *b* c*</span>', true];
+        yield 'C2-B-234 heading label continuation' => ["# A long\n  heading\n", 'hl-keyword">heading</span>', true];
+        yield 'C2-B-234 quoted heading continuation' => ["> # A\n>  b\n", 'hl-keyword">b</span>', true];
+        yield 'C2-B-234 column-0 line ends the label' => ["# A\nb\n", 'hl-keyword">b', false];
+        yield 'C2-B-234 fence line ends the label' => ["# A\n  ```\n", 'hl-keyword">```', false];
+        yield 'C2-N-002 include line' => ["{{ a.crv }}\n", 'hl-type">{{ a.crv }}', true];
+    }
+
+    public function testManyLeafLinesAreAllHighlighted(): void
+    {
+        $highlighter = (new Highlighter())->addLanguage(new CarveLanguage());
+        $html = $highlighter->parse(str_repeat("::a[x]\n", 20000), 'carve');
+
+        self::assertSame(20000, substr_count($html, 'hl-keyword">::a[</span>'));
     }
 
     public function testPublicRegistration(): void

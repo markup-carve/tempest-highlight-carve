@@ -20,6 +20,10 @@ use Tempest\Highlight\Tokens\TokenTypeEnum;
 #[PatternTest(input: ':wiki[`[`]', output: ':wiki[')]
 #[PatternTest(input: ':wiki[unfinished and [other]', output: null)]
 #[PatternTest(input: '\\:wiki[escaped]', output: null)]
+#[PatternTest(input: 'std::vec[0]', output: null)]
+#[PatternTest(input: '\\::name[x]', output: ':name[')]
+#[PatternTest(input: ':a-[x] :a_[x]', output: null)]
+#[PatternTest(input: ':_x[y]', output: ':_x[')]
 #[PatternTest(input: 'https://example.com/a[b]', output: null)]
 final readonly class CarveInlineDirectivePattern implements Pattern
 {
@@ -27,7 +31,7 @@ final readonly class CarveInlineDirectivePattern implements Pattern
 
     public function getPattern(): string
     {
-        return '/(?<![A-Za-z0-9_:\\x2f\\x5c])(?<match>:[A-Za-z][A-Za-z0-9_-]*\\[)/';
+        return '/(?<![A-Za-z0-9_\\x2f\\x5c])(?<!(?<!\\x5c):)(?<match>:[A-Za-z_][A-Za-z0-9_-]*(?<![_-])\\[)/';
     }
 
     /**

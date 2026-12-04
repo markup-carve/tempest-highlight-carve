@@ -10,12 +10,19 @@ All notable changes to this package are documented here.
 
 ### Breaking
 
-- `CarveLanguage`, registered as `carve` and `crv`, highlights Carve 0.2 instead of 0.1. The 0.1 highlighter and the interim `Carve2Language` and `crv2` names are gone (#25, #26).
+- `CarveLanguage`, registered as `carve` and `crv`, highlights Carve 0.2 instead of 0.1. The 0.1 highlighter and the interim `Carve2Language` and `crv2` names are gone (#25, #26, #27).
+
+### Fixes
+
+- An include is highlighted only when the directive stands alone on its line, and a glued `:::` opener only with a div name (#33).
 
 ### Improvements
 
 - 0.2 code and CSV/TSV fences, heading and comment bodies, inline syntax and table cells are highlighted, covering the published 0.2 upgrade cases (#25).
 - `=` headings and inline directive openers such as `:wiki[...]` and `:cite[...]` are highlighted (#29).
+- Leaf extension lines and snippet definitions are highlighted (#31).
+- Typed metadata blocks after line 1 are highlighted (#33).
+- Heading continuation lines and nested emphasis of the same kind are highlighted (#36).
 
 **Full Changelog**: https://github.com/markup-carve/tempest-highlight-carve/compare/0.1.4...0.2.0
 
