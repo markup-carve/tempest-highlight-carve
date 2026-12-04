@@ -4,6 +4,8 @@ All notable changes to this package are documented here.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-04
+
 `CarveLanguage` highlights Carve 0.2 syntax.
 
 ### Breaking
@@ -21,6 +23,8 @@ All notable changes to this package are documented here.
 - Leaf extension lines and snippet definitions are highlighted (#31).
 - Typed metadata blocks after line 1 are highlighted (#33).
 - Heading continuation lines and nested emphasis of the same kind are highlighted (#36).
+
+**Full Changelog**: https://github.com/markup-carve/tempest-highlight-carve/compare/0.1.4...0.2.0
 
 ## [0.1.4] - 2026-11-12
 
