@@ -1,8 +1,25 @@
-# tempest-highlight-carve
+# Tempest Highlight Carve
 
-Carve 0.2 syntax highlighting for Tempest Highlight. Register `CarveLanguage` and select `carve` or `crv`.
+[![CI](https://img.shields.io/github/actions/workflow/status/markup-carve/tempest-highlight-carve/ci.yml?branch=main&style=flat-square)](https://github.com/markup-carve/tempest-highlight-carve/actions)
+[![Latest Stable Version](https://img.shields.io/packagist/v/markup-carve/tempest-highlight-carve?style=flat-square)](https://packagist.org/packages/markup-carve/tempest-highlight-carve)
+[![Total Downloads](https://img.shields.io/packagist/dt/markup-carve/tempest-highlight-carve?style=flat-square)](https://packagist.org/packages/markup-carve/tempest-highlight-carve)
+[![PHPStan](https://img.shields.io/badge/PHPStan-level%209-brightgreen.svg?style=flat-square)](https://phpstan.org/)
+[![PHP Version](https://img.shields.io/badge/php-%3E%3D8.4-8892BF.svg?style=flat-square)](https://php.net)
+[![Software License](https://img.shields.io/badge/license-MIT-green.svg?style=flat-square)](LICENSE)
 
-Install with `composer require markup-carve/tempest-highlight-carve`.
+Server-side syntax highlighting for [Carve](https://markup-carve.github.io/carve/) in [tempest/highlight](https://github.com/tempestphp/highlight). Use it to display Carve source in PHP applications.
+
+## Install
+
+Requires PHP 8.4 or newer and `tempest/highlight` 2.28 or newer within the 2.x series.
+
+```bash
+composer require markup-carve/tempest-highlight-carve
+```
+
+## Usage
+
+Register `CarveLanguage` and parse with `carve` or `crv`:
 
 ```php
 use MarkupCarve\TempestHighlight\CarveLanguage;
@@ -11,12 +28,18 @@ use Tempest\Highlight\Highlighter;
 $html = (new Highlighter())->addLanguage(new CarveLanguage())->parse($source, 'carve');
 ```
 
-The 0.2 scope inventory is checked by `tests/CarveLanguageTest.php`.
-
-CSV and TSV fences receive field and separator highlighting through the built-in injections. Separator tokens use `hl-operator`; add a rule for that class if your theme does not color it. Other code-fence bodies remain unstyled under the `carve-code` class.
+CSV and TSV fences highlight fields and separators. Separators use `hl-operator`, which your theme may need to style. Other code-fence bodies use the unstyled `carve-code` class. Flat patterns cannot track arbitrary container depth or parser state.
 
 ```css
 .hl-operator { color: #c2410c; }
 ```
 
-The highlighter uses flat patterns, so it cannot track arbitrary container depth or parser state. The pattern examples in `tests/PatternAttributesTest.php` cover the syntax it recognizes.
+The supported syntax is covered by `tests/CarveLanguageTest.php` and the pattern examples in `tests/PatternAttributesTest.php`.
+
+## Documentation
+
+- [Carve documentation](https://markup-carve.github.io/carve/)
+
+## License
+
+[MIT](LICENSE)
