@@ -2,6 +2,8 @@
 
 Carve 0.2 syntax highlighting for Tempest Highlight. Register `CarveLanguage` and select `carve` or `crv`.
 
+Install with `composer require markup-carve/tempest-highlight-carve`.
+
 ```php
 use MarkupCarve\TempestHighlight\CarveLanguage;
 use Tempest\Highlight\Highlighter;

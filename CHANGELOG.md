@@ -4,7 +4,7 @@ All notable changes to this package are documented here.
 
 ## [Unreleased]
 
-## [0.2.0] - 2026-11-27
+## [0.2.0] - 2026-12-04
 
 `CarveLanguage` highlights Carve 0.2 syntax.
 
