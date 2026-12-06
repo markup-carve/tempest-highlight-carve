@@ -39,7 +39,3 @@ The supported syntax is covered by `tests/CarveLanguageTest.php` and the pattern
 ## Documentation
 
 - [Carve documentation](https://markup-carve.github.io/carve/)
-
-## License
-
-[MIT](LICENSE)
