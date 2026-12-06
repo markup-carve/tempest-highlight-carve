@@ -5,7 +5,6 @@
 [![Total Downloads](https://img.shields.io/packagist/dt/markup-carve/tempest-highlight-carve?style=flat-square)](https://packagist.org/packages/markup-carve/tempest-highlight-carve)
 [![PHPStan](https://img.shields.io/badge/PHPStan-level%209-brightgreen.svg?style=flat-square)](https://phpstan.org/)
 [![PHP Version](https://img.shields.io/badge/php-%3E%3D8.4-8892BF.svg?style=flat-square)](https://php.net)
-[![Software License](https://img.shields.io/badge/license-MIT-green.svg?style=flat-square)](LICENSE)
 
 Server-side syntax highlighting for [Carve](https://markup-carve.github.io/carve/) in [tempest/highlight](https://github.com/tempestphp/highlight). Use it to display Carve source in PHP applications.
 
