@@ -42,6 +42,10 @@ use Tempest\Highlight\Tokens\TokenTypeEnum;
 #[PatternTest(input: 'a <===> b', output: '<===>')]
 #[PatternTest(input: 'a !== b', output: null)]
 #[PatternTest(input: 'a <====> b', output: null)]
+#[PatternTest(input: 'a <----> b', output: null)]
+#[PatternTest(input: 'a <==== b', output: null)]
+#[PatternTest(input: 'a---->b', output: null)]
+#[PatternTest(input: 'a ====> b', output: null)]
 #[PatternTest(input: 'a +- b', output: '+-')]
 #[PatternTest(input: 'a{--}b', output: '{--}')]
 #[PatternTest(input: 'a--->b', output: '--->')]
@@ -56,7 +60,7 @@ final readonly class CarveSmartTypographyPattern implements Pattern
 
     public function getPattern(): string
     {
-        return '/(?:(?<!\\S)|(?<=(?<!\\S)[("\']))(?!(?:--|---)>(?!-))-{2,}(?=[^\\s-])(*SKIP)(*F)'
+        return '/(?:<-{4,}|-{4,}>|<={4,}|={4,}>)(*SKIP)(*F)|(?:(?<!\\S)|(?<=(?<!\\S)[("\']))(?!(?:--|---)>(?!-))-{2,}(?=[^\\s-])(*SKIP)(*F)'
             . '|(?<match>\\{--\\}|(?<![-<>=!])(?:<--->|<-->|<---|<--|--->|-->|<===>|<==>|<===|<==|===>|==>)(?![-<>=!])|(?<![<>=!])(?:!=|<=|>=)(?![<>=!])|-{2,}|\\.\\.\\.|\\(tm\\)|\\+-)/m';
     }
 
