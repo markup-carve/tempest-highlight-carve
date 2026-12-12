@@ -8,7 +8,7 @@ All notable changes to this package are documented here.
 
 ### Fixes
 
-- Highlight all twelve exact Carve 0.2.1 arrows and standalone comparison signs without coloring prefixes of longer runs.
+- Highlight all twelve exact Carve 0.2.1 arrows and standalone comparison signs without coloring prefixes of longer runs (#41).
 
 ## [0.2.0] - 2026-12-04
 
