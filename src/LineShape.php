@@ -206,6 +206,12 @@ final class LineShape
 
     private bool $bodyAbove = false;
 
+    /**
+     * Whether the line above was definition-shaped text behind container marks, which is a paragraph there
+     * (C2-B-081) though the scan reads it as a closed block.
+     */
+    private bool $definitionAbove = false;
+
     private FenceTracker $fences;
 
     private bool $open = false;
@@ -356,7 +362,8 @@ final class LineShape
 
     private function readLine(string $line, int $row, int $offset): void
     {
-        $this->openAbove = $this->open || $this->bodyAbove;
+        $this->openAbove = $this->bodyAbove || ($this->open && $this->entersContainer($line)) || $this->definitionAbove;
+        $this->definitionAbove = preg_match('/^(?:[ \t]*>[ \t]?|' . self::ITEM_OPENER . ')+[ \t]*\*?\[(?!\^)[^\]\n]+\]:[ \t]/', $line) === 1;
         $this->bodyAbove = false;
         if ($this->payload || $this->fences->consume($line, $offset)) {
             $this->lines[$offset] = ['lazy' => false, 'lineBlock' => false, 'inDiv' => $this->divs > 0, 'belowId' => false, 'meta' => false, 'opaque' => true, 'continues' => false];
@@ -552,18 +559,21 @@ final class LineShape
         }
         preg_match_all('/\G(?:(?<quote>[ \t]*>[ \t]?)|[ \t]*+' . self::ITEM_OPENER . ')/', $prefix[0] ?? '', $tokens, PREG_SET_ORDER);
         $quotes = [];
+        $column = 0;
         $width = 0;
         $item = null;
         foreach ($tokens as $token) {
             if (($token['quote'] ?? '') !== '') {
                 $quotes[] = $width + strspn($token[0], " \t");
-                $width = 0;
+                $column = $width = 0;
                 $item = null;
             } elseif (self::uncertainItem($token[0], $item)) {
                 return null;
             } else {
-                // A task item's body column is that of its list marker, not behind the box.
-                $width += str_contains($token[0], '[') ? strspn($token[0], " \t") + 2 : strlen($token[0]);
+                // A task item's body column is that of its list marker, not behind the box; a marker after it keeps
+                // its own column.
+                $width = $column + (str_contains($token[0], '[') ? strspn($token[0], " \t") + 2 : strlen($token[0]));
+                $column += strlen($token[0]);
                 $item = trim($token[0]);
             }
         }
@@ -590,8 +600,24 @@ final class LineShape
         return $previous !== null && ($previous === '.' || trim($token) === '.');
     }
 
+    /**
+     * Whether `$line` adds a quote mark or an item marker to the open paragraph's containers, so that it can be a lazy
+     * line of that paragraph (C2-B-024).
+     */
+    private function entersContainer(string $line): bool
+    {
+        preg_match('/^(?:[ \t]*>(?: |(?=\r?$)))*/', $line, $marks);
+        $quotes = $marks[0] ?? '';
+
+        return substr_count($quotes, '>') > $this->quotes || preg_match('/^[ \t]*' . self::ITEM_OPENER . '/', substr($line, strlen($quotes))) === 1;
+    }
+
     private function trackComment(string $line): void
     {
+        // A quote or list marker below paragraph text is a lazy line of it, which opens no comment (C2-B-024).
+        if ($this->open && $this->entersContainer($line)) {
+            return;
+        }
         if (preg_match('/^(?<marks>' . self::CONTAINER_PREFIX . ')[ \t]*(?<run>%{3,})(?<text>[^\n]*)$/', $line, $match) !== 1) {
             return;
         }
