@@ -123,6 +123,10 @@ final class CarveLanguageTest extends TestCase
         yield 'C2-B-196 a dedented sibling item ends an item line block' => ["- ::: |\n  a\n- ::: note\n  :::\n", '-</span> <span class="hl-comment">::: note</span>', true];
         yield 'C2-B-196 a dedented quote ends a line block in a quoted item' => ["- > ::: |\n  > a\n  >\n> ::: note\n> :::\n", '&gt;</span> <span class="hl-comment">::: note</span>', true];
         yield 'C2-B-196 a footnote label with a quote mark holds a line block' => ["[^a>b]: ::: |\n        x\n        ```php\n        y\n        :::\n", 'carve-code', false];
+        yield 'C2-B-196 a dedented quote ends an item line block' => ["- ::: |\n  a\n> ::: note\n> :::\n", '&gt;</span> <span class="hl-comment">::: note</span>', true];
+        yield 'C2-B-196 a marker right of the item marker is line-block text' => ["- ::: |\n  a\n - ```php\n   body\n   ```\n  :::\n", 'carve-code', false];
+        yield 'C2-B-196 a quote opened on an item continuation line ends at a dedented quote' => ["- first\n\n  > ::: |\n  > x\n> ::: note\n> :::\n", '&gt;</span> <span class="hl-comment">::: note</span>', true];
+        yield 'C2-B-196 a task item holds its quoted line block' => ["- [ ] > ::: |\n  > ```php\n  > x\n  > ```\n  > :::\n", 'carve-code', false];
         yield 'C2-B-196 line block closer stays a delimiter' => ["::: |\na\n:::\n", "\n<span class=\"hl-comment\">:::</span>", true];
         yield 'C2-B-196 lazy line in an item line block' => ["- first\n\n  ::: |\n  a\nb\n  :::\n\n::: note {.x}\n", 'hl-comment">::: note</span> <span class="hl-attribute">{.x}</span>', true];
         yield 'C2-B-196 backtick run in a line block opens no fence' => ["::: |\n```php\nx\n:::\n", 'carve-code', false];
