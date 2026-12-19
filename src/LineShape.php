@@ -165,7 +165,7 @@ final class LineShape
         '/^[ \t]*(?:#{1,6}|={1,6})[ \t]/',
         '/^[ \t]*\*{3,}[ \t]*$/',
         '/^[ \t]*\{\{[ \t][^}\n]*[ \t]\}\}[ \t]*$/',
-        '/^[ \t]*(?:`{3,}|' . self::COLON_FENCE . '|%{3,})/',
+        '/^[ \t]*(?:`{3,}(?![^`\n]*`)|' . self::COLON_FENCE . '|%{3,})/',
         '/^[ \t]*\|/',
         '/^[ \t]*\*?\[(?!\^)[^\]\n]+\]:[ \t]/',
         '/^[ \t]*::[A-Za-z_][A-Za-z0-9_-]*\[[^\n]*\](?:\{[^}\n]*\})*[ \t]*$/',
@@ -204,26 +204,39 @@ final class LineShape
 
     /**
      * How `$line` relates to an open line block: `close` for its closer, `exit` where the quote or item that holds
-     * it has ended, so the line is outside it, and `stay` for a body line, which is text. Only a line below a blank
-     * line ends an item; directly below a body line it is a lazy line (C2-B-024, C2-B-026).
+     * it has ended, so the line is outside it, and `stay` for a body line, which is text. A dedented line ends an item
+     * below a blank line or where it opens a block; other text directly below a body line is a lazy line (C2-B-024,
+     * C2-B-026).
      */
     public static function lineBlockLine(string $line, int $depth, int $indent, bool $blankAbove): string
     {
-        $rest = $line;
-        for ($i = 0; $i < $depth; $i++) {
-            if (preg_match('/^[ \t]*>[ \t]?/', $rest, $quote) !== 1) {
-                return 'exit';
-            }
-            $rest = substr($rest, strlen($quote[0]));
+        $rest = self::insideQuotes($line, $depth);
+        if ($rest === null) {
+            return 'exit';
         }
         if (trim($rest) === '') {
             return 'stay';
         }
-        if ($blankAbove && strspn($rest, " \t") < $indent) {
+        if (strspn($rest, " \t") < $indent && ($blankAbove || self::closedBlock($rest))) {
             return 'exit';
         }
 
         return preg_match('/^[ \t]*:{3,}[ \t]*\r?$/', $rest) === 1 ? 'close' : 'stay';
+    }
+
+    /**
+     * `$line` without its first `$depth` quote marks, or null where it has fewer.
+     */
+    public static function insideQuotes(string $line, int $depth): ?string
+    {
+        for ($i = 0; $i < $depth; $i++) {
+            if (preg_match('/^[ \t]*>[ \t]?/', $line, $quote) !== 1) {
+                return null;
+            }
+            $line = substr($line, strlen($quote[0]));
+        }
+
+        return $line;
     }
 
     /**
@@ -291,7 +304,7 @@ final class LineShape
             $isItem = preg_match(self::ITEM_MARKER, $body) === 1;
             // A new quote mark or list marker below paragraph text continues it; below an item's paragraph an item
             // marker starts a new item.
-            $anyItem = preg_match('/^' . self::ITEM_OPENER . '/', $body) === 1;
+            $anyItem = preg_match('/^[ \t]*' . self::ITEM_OPENER . '/', $body) === 1;
             $continues = $open && ($depth > $quotes || $anyItem) && !($openInAnyItem && $anyItem && $depth === $quotes);
             // A new quote mark starts a block.
             if ($depth > $quotes || ($open && $openInItem && $isItem)) {
@@ -326,10 +339,10 @@ final class LineShape
                 $pendingAttributes = $attributeLine && $depth === 0 && !$isItem;
             }
             $blankAbove = trim($line) === '';
-            $blankBody = trim($body) === '';
+            $blankBody = trim(self::insideQuotes($line, $lineBlock['depth'] ?? 0) ?? '') === '';
             if (preg_match('/^[ \t]*%%(?!%)/', $body) === 1) {
                 $open = $open && preg_match('/^[ \t]*%%[ \t]*#(?:end)?region\b/', $body) !== 1;
-            } elseif (trim($body) === '' || preg_match('/^[ \t]*(?:`{3,}|' . self::COLON_FENCE . '|%{3,})/', $body) === 1) {
+            } elseif (trim($body) === '' || preg_match('/^[ \t]*(?:`{3,}(?![^`\n]*`)|' . self::COLON_FENCE . '|%{3,})/', $body) === 1) {
                 $open = false;
             } elseif ($open && preg_match('/^[ \t]*(?:\*{3,}[ \t]*$|\|)/', $body) === 1) {
                 // A thematic break and a table row interrupt a paragraph (data/interrupters.json, rows e and f).

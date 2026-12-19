@@ -126,8 +126,8 @@ final readonly class CarveCodeBodyPattern implements Pattern
             }
             // A line-block body is text, so a backtick run there opens no fence; a comment block still does.
             $role = $lineBlock === null ? 'exit' : LineShape::lineBlockLine($line, $lineBlock['depth'], $lineBlock['indent'], $blankAbove);
-            // A quote-only line is blank inside its quote.
-            $blankAbove = trim((string)preg_replace('/^(?:[ \t]*>[ \t]?)*/', '', $line)) === '';
+            // A quote-only line is blank inside the quote that holds the line block.
+            $blankAbove = trim(LineShape::insideQuotes($line, $lineBlock['depth'] ?? 0) ?? '') === '';
             if ($role !== 'exit') {
                 $lineBlock = $role === 'close' ? null : $lineBlock;
 
