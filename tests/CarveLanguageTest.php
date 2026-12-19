@@ -182,6 +182,8 @@ final class CarveLanguageTest extends TestCase
         yield 'C2-B-123 a comment inside a line block keeps the lines after it text' => ["::: |\n::: note\n%%%\nhidden\n%%%\n::: note\n:::\n", '<span class="hl-comment">::: note</span>', false];
         yield 'C2-B-109 an injected fence with an indented closer leaves later code to the 0.2.2 scan' => ["```csv\nx,y\n  ```\n\n```\n\n::: |\n```\n\n::: note\nx\n:::\n", '<span class="hl-comment">::: note</span>', true];
         yield 'C2-B-040 a fence behind a doubtful item marker leaves later code to the 0.2.2 scan' => ["II. ```php\n    ```\n\n::: |\n```\n::: note\nx\n:::\n", '<span class="hl-comment">::: note</span>', true];
+        yield 'C2-B-123 a line-block closer inside an open comment leaves the rest to the 0.2.2 scan' => ["::: |\n%%%\n:::\n%%% hi\n%%%\n::: note\nhello\n:::\n", '<span class="hl-comment">::: note</span>', true];
+        yield 'C2-B-232 a metadata line the scan missed leaves the rest to the 0.2.2 scan' => ["> ::: note\n\n---text\n\n::: |\n---\n::: note\nhello\n:::\n", "\n<span class=\"hl-comment\">::: note</span>", true];
         yield 'C2-B-196 line block closer stays a delimiter' => ["::: |\na\n:::\n", "\n<span class=\"hl-comment\">:::</span>", true];
         yield 'C2-B-196 lazy line in an item line block' => ["- first\n\n  ::: |\n  a\nb\n  :::\n\n::: note {.x}\n", 'hl-comment">::: note</span> <span class="hl-attribute">{.x}</span>', true];
         yield 'C2-B-196 backtick run in a line block opens no fence' => ["::: |\n```php\nx\n:::\n", 'carve-code', false];
