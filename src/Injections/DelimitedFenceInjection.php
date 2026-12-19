@@ -46,7 +46,12 @@ final readonly class DelimitedFenceInjection implements Injection
             $from = $offset + strlen($body);
         }
 
-        return new ParsedInjection($out . substr($content, $from), replacements: $replacements);
+        $out .= substr($content, $from);
+
+        // Tempest 2.28 has no replacement map for shifting earlier injection tokens.
+        return property_exists(ParsedInjection::class, 'replacements')
+            ? new ParsedInjection($out, replacements: $replacements)
+            : new ParsedInjection($out);
     }
 
     public function parseContent(string $content, Highlighter $highlighter): string
