@@ -358,8 +358,8 @@ final class LineShape
         }
         $this->stays = $this->opened = false;
         $this->readBlock($line, $offset);
-        if ($this->text->wants($line, $this->opened)) {
-            $this->text->read($line, $offset, $this->stays, $this->opened, $this->fences->released(), $this->above);
+        if ($this->opened || $this->text->active || str_contains($line, '%%%') || $this->fences->released) {
+            $this->text->read($line, $offset, $this->stays, $this->opened, $this->fences->released, $this->above);
         }
         $this->above = $line;
     }

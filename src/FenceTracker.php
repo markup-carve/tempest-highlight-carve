@@ -24,12 +24,9 @@ final class FenceTracker
     public private(set) array $inert = [];
 
     /**
-     * Per quote depth, the backtick count of a code fence released by an indent alone, a guess the scan cannot
-     * confirm, until a backtick line that could close it passes.
-     *
-     * @var array<int, int>
+     * Whether a code fence was ever released by a dedent, a guess the scan cannot confirm.
      */
-    private array $released = [];
+    public private(set) bool $released = false;
 
     private ?string $fence = null;
 
@@ -41,37 +38,8 @@ final class FenceTracker
 
     private ?string $comment = null;
 
-    public function released(): bool
-    {
-        return $this->released !== [];
-    }
-
-    /**
-     * Drops the released fences that `$line` surely ends: by leaving their quote, also at a blank line without its
-     * marks (C2-B-032), or by a backtick run as long at their quote depth.
-     */
-    private function settle(string $line): void
-    {
-        preg_match('/^(?:[ \t]*>[ \t]?)*/', $line, $quotes);
-        $available = substr_count($quotes[0] ?? '', '>');
-        foreach (array_keys($this->released) as $depth) {
-            if ($depth > $available) {
-                unset($this->released[$depth]);
-            }
-        }
-        if (preg_match('/^([ \t>]*)(`{3,})[ \t]*\r?$/', $line, $closer) === 1) {
-            $depth = substr_count($closer[1], '>');
-            if (strlen($closer[2]) >= ($this->released[$depth] ?? PHP_INT_MAX)) {
-                unset($this->released[$depth]);
-            }
-        }
-    }
-
     public function consume(string $line, int $offset): bool
     {
-        if ($this->released !== []) {
-            $this->settle($line);
-        }
         if ($this->comment !== null) {
             if (preg_match(self::COMMENT_FENCE, $line, $match) && strlen($match[1]) >= strlen($this->comment)) {
                 $this->comment = null;
@@ -90,11 +58,9 @@ final class FenceTracker
         $column = $rest === null ? 0 : strspn($rest, " \t");
         if ($rest === null || (trim($rest) !== '' && $column < $this->indent)) {
             // The quote or item ended. Reconsider this line outside the fence.
-            // Only a dedent is a guess; a quote that ended surely ends its fence.
-            if ($rest !== null && !$this->closes($rest)) {
-                $this->released[$this->depth] = max($this->released[$this->depth] ?? 0, strlen((string)$this->fence));
-            }
             $this->fence = null;
+            // A quote that ended surely ended the fence; a dedent is a guess.
+            $this->released = $this->released || $rest !== null;
 
             return false;
         }
@@ -105,14 +71,6 @@ final class FenceTracker
         }
 
         return true;
-    }
-
-    /**
-     * Whether `$rest` is a backtick run at least as long as the open fence's, alone on its line.
-     */
-    private function closes(string $rest): bool
-    {
-        return preg_match('/^[ \t]*(`{3,})[ \t]*\r?$/', $rest, $run) === 1 && strlen($run[1]) >= strlen((string)$this->fence);
     }
 
     public function open(string $line, bool $lineBlock): void
