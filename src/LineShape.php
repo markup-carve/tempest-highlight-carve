@@ -207,6 +207,11 @@ final class LineShape
     private bool $bodyAbove = false;
 
     /**
+     * Whether this line closed a comment the fence tracker does not read, so it must not open one there.
+     */
+    private bool $commentClosed = false;
+
+    /**
      * Whether the line above was definition-shaped text behind container marks, which is a paragraph there
      * (C2-B-081) though the scan reads it as a closed block.
      */
@@ -362,7 +367,7 @@ final class LineShape
 
     private function readLine(string $line, int $row, int $offset): void
     {
-        $this->openAbove = $this->bodyAbove || ($this->open && $this->entersContainer($line)) || $this->definitionAbove;
+        $this->openAbove = $this->bodyAbove || ($this->open && $this->entersContainer($line, true)) || $this->definitionAbove;
         $this->definitionAbove = preg_match('/^(?:[ \t]*>[ \t]?|' . self::ITEM_OPENER . ')+[ \t]*\*?\[(?!\^)[^\]\n]+\]:[ \t]/', $line) === 1;
         $this->bodyAbove = false;
         if ($this->payload || $this->fences->consume($line, $offset)) {
@@ -409,7 +414,9 @@ final class LineShape
 
             return;
         }
-        $this->fences->open($line, $inside);
+        if (!$this->commentClosed) {
+            $this->fences->open($line, $inside);
+        }
         if (!$inside) {
             $this->trackDiv($line, $body);
             $this->trackParagraph($body, $depth, $item);
@@ -602,20 +609,28 @@ final class LineShape
 
     /**
      * Whether `$line` adds a quote mark or an item marker to the open paragraph's containers, so that it can be a lazy
-     * line of that paragraph (C2-B-024).
+     * line of that paragraph (C2-B-024). `$anyItem` counts every item marker, for callers that must not guess which
+     * markers a div holds.
      */
-    private function entersContainer(string $line): bool
+    private function entersContainer(string $line, bool $anyItem): bool
     {
         preg_match('/^(?:[ \t]*>(?: |(?=\r?$)))*/', $line, $marks);
         $quotes = $marks[0] ?? '';
+        $depth = substr_count($quotes, '>');
+        $body = substr($line, strlen($quotes));
+        if (preg_match('/^[ \t]*' . self::ITEM_OPENER . '/', $body) === 1) {
+            // A sibling or outer item interrupts the paragraph instead, though not inside a div (C2-B-235).
+            return $anyItem || !$this->interruptsItem($body, $depth);
+        }
 
-        return substr_count($quotes, '>') > $this->quotes || preg_match('/^[ \t]*' . self::ITEM_OPENER . '/', substr($line, strlen($quotes))) === 1;
+        return $depth > $this->quotes;
     }
 
     private function trackComment(string $line): void
     {
+        $this->commentClosed = false;
         // A quote or list marker below paragraph text is a lazy line of it, which opens no comment (C2-B-024).
-        if ($this->open && $this->entersContainer($line)) {
+        if ($this->open && $this->entersContainer($line, false)) {
             return;
         }
         if (preg_match('/^(?<marks>' . self::CONTAINER_PREFIX . ')[ \t]*(?<run>%{3,})(?<text>[^\n]*)$/', $line, $match) !== 1) {
@@ -629,6 +644,7 @@ final class LineShape
         } elseif ($bare && preg_match('/^(?:[ \t]*>[ \t]?)*[ \t]*$/', $match['marks']) === 1 && $depth <= $this->comment[0] && strlen($match['run']) >= $this->comment[1]) {
             // A closer may stand at any indent and drop enclosing quote marks, but add none (C2-B-109).
             $this->comment = null;
+            $this->commentClosed = true;
         }
     }
 
