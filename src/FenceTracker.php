@@ -24,12 +24,12 @@ final class FenceTracker
     public private(set) array $inert = [];
 
     /**
-     * The backtick count of a code fence released by an indent alone, a guess the scan cannot confirm, until a
-     * backtick line that could close it passes; 0 where none.
+     * Per quote depth, the backtick count of a code fence released by an indent alone, a guess the scan cannot
+     * confirm, until a backtick line that could close it passes.
+     *
+     * @var array<int, int>
      */
-    private int $releasedWidth = 0;
-
-    private int $releasedDepth = 0;
+    private array $released = [];
 
     private ?string $fence = null;
 
@@ -43,16 +43,16 @@ final class FenceTracker
 
     public function released(): bool
     {
-        return $this->releasedWidth > 0;
+        return $this->released !== [];
     }
 
     public function consume(string $line, int $offset): bool
     {
-        if (
-            $this->releasedWidth > 0 && preg_match('/^([ \t>]*)(`{3,})[ \t]*\r?$/', $line, $closer) === 1
-            && substr_count($closer[1], '>') === $this->releasedDepth && strlen($closer[2]) >= $this->releasedWidth
-        ) {
-            $this->releasedWidth = 0;
+        if ($this->released !== [] && preg_match('/^([ \t>]*)(`{3,})[ \t]*\r?$/', $line, $closer) === 1) {
+            $depth = substr_count($closer[1], '>');
+            if (strlen($closer[2]) >= ($this->released[$depth] ?? PHP_INT_MAX)) {
+                unset($this->released[$depth]);
+            }
         }
         if ($this->comment !== null) {
             if (preg_match(self::COMMENT_FENCE, $line, $match) && strlen($match[1]) >= strlen($this->comment)) {
@@ -72,10 +72,7 @@ final class FenceTracker
         $column = $rest === null ? 0 : strspn($rest, " \t");
         if ($rest === null || (trim($rest) !== '' && $column < $this->indent)) {
             // The quote or item ended. Reconsider this line outside the fence.
-            if ($this->releasedWidth === 0 || $this->depth === $this->releasedDepth) {
-                $this->releasedWidth = max($this->releasedWidth, strlen((string)$this->fence));
-                $this->releasedDepth = $this->depth;
-            }
+            $this->released[$this->depth] = max($this->released[$this->depth] ?? 0, strlen((string)$this->fence));
             $this->fence = null;
 
             return false;

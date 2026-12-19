@@ -192,10 +192,10 @@ final class LineShape
     private bool $shapeClosed = false;
 
     /**
-     * The container marks, with item markers as spaces, and the percent run of an open `%%%` comment block in any
-     * container and with or without text after the run, or null. The fence tracker reads only bare unquoted ones.
+     * The quote depth and percent run of an open `%%%` comment block that the fence tracker does not read (one
+     * behind container marks or with text after the run), or null.
      *
-     * @var array{string, int}|null
+     * @var array{int, int}|null
      */
     private ?array $comment = null;
 
@@ -356,7 +356,6 @@ final class LineShape
 
     private function readLine(string $line, int $row, int $offset): void
     {
-        $this->trackComment($line);
         $this->openAbove = $this->open || $this->bodyAbove;
         $this->bodyAbove = false;
         if ($this->payload || $this->fences->consume($line, $offset)) {
@@ -374,6 +373,7 @@ final class LineShape
 
             return;
         }
+        $this->trackComment($line);
         $this->readBlock($line, $offset);
     }
 
@@ -483,6 +483,10 @@ final class LineShape
      */
     private function markText(string $line, int $offset, bool $stays): void
     {
+        // A comment block in a line block stays a comment (C2-B-123); a colon run in it closes nothing.
+        if ($stays && ($this->comment !== null || preg_match('/^' . self::CONTAINER_PREFIX . '[ \t]*%{3,}/', $line) === 1)) {
+            return;
+        }
         $shape = $this->textShape;
         if ($shape === null) {
             // The scan may miss a closer the marks show; a new opener after it starts a new block.
@@ -565,12 +569,16 @@ final class LineShape
 
     /**
      * Item markers the scan may misread: a footnote label, which defines a footnote only outside containers
-     * (C2-B-081), a task box not behind one space (C2-B-046), and an auto-number marker next to another item
-     * marker, which is paragraph text (C2-B-043).
+     * (C2-B-081), a task box not behind one space (C2-B-046), an uppercase Roman numeral with a dot and one space
+     * (C2-B-040), and an auto-number marker next to another item marker, which is paragraph text (C2-B-043).
      */
     private static function uncertainItem(string $token, ?string $previous): bool
     {
         if (str_contains($token, '[') && preg_match('/^[ \t]*[-*] \[[ xX]\] /', $token) !== 1) {
+            return true;
+        }
+        // An uppercase Roman numeral with a dot needs two spaces (C2-B-040).
+        if (preg_match('/^[ \t]*[IVXLCDM]+\. (?! )/', $token) === 1) {
             return true;
         }
 
@@ -582,10 +590,13 @@ final class LineShape
         if (preg_match('/^(?<marks>' . self::CONTAINER_PREFIX . ')[ \t]*(?<run>%{3,})(?<text>[^\n]*)$/', $line, $match) !== 1) {
             return;
         }
-        $marks = (string)preg_replace('/[^>]/', ' ', $match['marks']);
+        $depth = substr_count($match['marks'], '>');
+        $bare = trim($match['text']) === '';
         if ($this->comment === null) {
-            $this->comment = [$marks, strlen($match['run'])];
-        } elseif (trim($match['text']) === '' && $marks === $this->comment[0] && strlen($match['run']) >= $this->comment[1]) {
+            // A bare unquoted run is the fence tracker's (opaque) comment.
+            $this->comment = $bare && trim($match['marks']) === '' ? null : [$depth, strlen($match['run'])];
+        } elseif ($bare && $depth <= $this->comment[0] && strlen($match['run']) >= $this->comment[1]) {
+            // A closer may stand at any indent and drop enclosing quote marks, but add none (C2-B-109).
             $this->comment = null;
         }
     }
