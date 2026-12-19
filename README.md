@@ -28,7 +28,7 @@ use Tempest\Highlight\Highlighter;
 $html = (new Highlighter())->addLanguage(new CarveLanguage())->parse($source, 'carve');
 ```
 
-CSV and TSV fences highlight fields and separators. Separators use `hl-operator`, which your theme may need to style. Other code-fence bodies use the unstyled `carve-code` class. Flat patterns cannot track arbitrary container depth or parser state.
+An attribute block at the end of a code fence or div opener, as in ```` ```php {.x} ```` or `::: note {#tip}`, gets `hl-attribute` like an attribute line; the rest of the opener stays `hl-comment`. CSV and TSV fences highlight fields and separators. Separators use `hl-operator`, which your theme may need to style. Other code-fence bodies use the unstyled `carve-code` class. Flat patterns cannot track arbitrary container depth or parser state.
 
 ```css
 .hl-operator { color: #c2410c; }

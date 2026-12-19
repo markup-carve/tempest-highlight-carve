@@ -44,7 +44,28 @@ final readonly class CarveCodeBodyPattern implements Pattern
      */
     public function match(string $content): array
     {
+        $matches = $this->scan($content)['match'];
+
+        return $matches === [] ? [] : ['match' => $matches];
+    }
+
+    /**
+     * The start offsets of the lines inside a code fence or a `%%%` comment, closers included: text there opens nothing.
+     *
+     * @return array<int, true>
+     */
+    public function inertLines(string $content): array
+    {
+        return $this->scan($content)['inert'];
+    }
+
+    /**
+     * @return array{match: array<int, array{0: string, 1: int}>, inert: array<int, true>}
+     */
+    private function scan(string $content): array
+    {
         $matches = [];
+        $inert = [];
         $offset = 0;
         $fence = null;
         $depth = 0;
@@ -57,6 +78,7 @@ final readonly class CarveCodeBodyPattern implements Pattern
             $offset += $length + 1;
             if ($fence !== null) {
                 $rest = $this->stripQuotes($line, $depth);
+                $inert[$start] = true;
                 $blank = $rest !== null && trim($rest) === '';
                 $column = $rest === null ? 0 : strspn($rest, " \t");
                 if ($rest !== null && ($blank || $column >= $indent)) {
@@ -73,9 +95,11 @@ final readonly class CarveCodeBodyPattern implements Pattern
                     continue;
                 }
                 // The quote or item that holds the fence ended on this line.
+                unset($inert[$start]);
                 $fence = null;
             }
             if ($comment !== null) {
+                $inert[$start] = true;
                 if (preg_match(self::COMMENT_FENCE, $line, $c) && strlen($c[1]) >= strlen($comment)) {
                     $comment = null;
                 }
@@ -90,7 +114,7 @@ final readonly class CarveCodeBodyPattern implements Pattern
             $this->open($line, $fence, $depth, $indent, $injected);
         }
 
-        return $matches === [] ? [] : ['match' => $matches];
+        return ['match' => $matches, 'inert' => $inert];
     }
 
     public function getTokenType(): TokenType

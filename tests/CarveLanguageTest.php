@@ -67,6 +67,18 @@ final class CarveLanguageTest extends TestCase
         yield 'C2-B-234 column-0 line ends the label' => ["# A\nb\n", 'hl-keyword">b', false];
         yield 'C2-B-234 fence line ends the label' => ["# A\n  ```\n", 'hl-keyword">```', false];
         yield 'C2-N-002 include line' => ["{{ a.crv }}\n", 'hl-type">{{ a.crv }}', true];
+        yield 'C2-B-254 code opener attributes' => ["```php {.x}\ncode\n```\n", 'hl-comment">```php</span> <span class="hl-attribute">{.x}</span>', true];
+        yield 'C2-B-254 empty code opener attributes' => ["```{.x}\ncode\n```\n", 'hl-comment">```</span><span class="hl-attribute">{.x}</span>', true];
+        yield 'C2-B-254 titled code opener attributes' => ["```php \"T\" {#a}\ncode\n```\n", 'hl-comment">```php &quot;T&quot;</span> <span class="hl-attribute">{', true];
+        yield 'C2-B-254 glued attribute run' => ["```php {.x}{.y}\ncode\n```\n", 'hl-attribute">{.x}{.y}</span>', true];
+        yield 'C2-B-254 div opener attributes' => ["::: note {.x}\nbody\n:::\n", 'hl-comment">::: note</span> <span class="hl-attribute">{.x}</span>', true];
+        yield 'C2-B-254 nameless div attributes' => ["::: {.warning}\nbody\n:::\n", 'hl-comment">:::</span> <span class="hl-attribute">{.warning}</span>', true];
+        yield 'C2-B-254 figure group id' => ["::: figure {#f}\nbody\n:::\n", 'hl-attribute">{', true];
+        yield 'C2-B-254 raw fence takes no attributes' => ["```=html {.x}\n<b>\n```\n", 'hl-comment">```=html {.x}</span>', true];
+        yield 'C2-B-254 sigil div takes no attributes' => ["::: > {.x}\nq\n:::\n", 'hl-comment">::: &gt; {.x}</span>', true];
+        yield 'C2-B-254 attributes before a title are words' => ["::: note {.x} \"T\"\nb\n:::\n", 'hl-attribute', false];
+        yield 'C2-B-254 two spaces after an empty code opener' => ["```  {.x}\ncode\n```\n", 'hl-attribute', false];
+        yield 'C2-B-254 opener shape inside a code body' => ["````\n```php {.x}\n````\n", 'hl-attribute', false];
     }
 
     public function testManyLeafLinesAreAllHighlighted(): void
@@ -75,6 +87,14 @@ final class CarveLanguageTest extends TestCase
         $html = $highlighter->parse(str_repeat("::a[x]\n", 20000), 'carve');
 
         self::assertSame(20000, substr_count($html, 'hl-keyword">::a[</span>'));
+    }
+
+    public function testLongOpenerValuesKeepTheirAttributes(): void
+    {
+        $highlighter = (new Highlighter())->addLanguage(new CarveLanguage());
+        $html = $highlighter->parse('::: note "' . str_repeat('a', 10000) . '" {title="' . str_repeat('b', 10000) . '"}', 'carve');
+
+        self::assertStringContainsString('<span class="hl-attribute">{title=', $html);
     }
 
     public function testPublicRegistration(): void

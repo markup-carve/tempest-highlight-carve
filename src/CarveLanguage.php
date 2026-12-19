@@ -38,6 +38,7 @@ use MarkupCarve\TempestHighlight\Patterns\CarveLeafExtensionPattern;
 use MarkupCarve\TempestHighlight\Patterns\CarveLinkPattern;
 use MarkupCarve\TempestHighlight\Patterns\CarveMathPattern;
 use MarkupCarve\TempestHighlight\Patterns\CarveMentionPattern;
+use MarkupCarve\TempestHighlight\Patterns\CarveOpenerAttributePattern;
 use MarkupCarve\TempestHighlight\Patterns\CarveOrderedListMarkerPattern;
 use MarkupCarve\TempestHighlight\Patterns\CarveRawInlinePattern;
 use MarkupCarve\TempestHighlight\Patterns\CarveReferenceDefinitionPattern;
@@ -96,6 +97,7 @@ class CarveLanguage extends BaseLanguage
                 new CarveDelimitedCommentPattern(),
                 new CarveCodeFencePattern(),
                 new CarveColonFencePattern(),
+                new CarveOpenerAttributePattern(),
                 new CarveHeadingPattern(),
                 new CarveThematicBreakPattern(),
                 new CarveAttributeBlockPattern(),
@@ -143,7 +145,6 @@ class CarveLanguage extends BaseLanguage
                 $patterns[] = new CarveCommentBodyPattern();
             }
             $replacement = match (true) {
-                $pattern instanceof CarveCodeFencePattern => new CarvePattern('/^(?<match>[ \\t]*`{3,}[^\\n]*)$/m', T::COMMENT),
                 $pattern instanceof CarveThematicBreakPattern => new CarvePattern('/^(?<match>\\*{3,})[ \\t]*$/m', T::COMMENT),
                 $pattern instanceof CarveOrderedListMarkerPattern => new CarvePattern('/^[^\\S\\n]*(?<match>\\d+[.)](?= )|(?:[A-Za-z]|[ivxlcdm]{2,}|[IVXLCDM]{2,})(?:\\)(?= )|\\.(?= )))/m', T::PROPERTY),
                 $pattern instanceof CarveTableHeaderCellPattern => new CarvePattern('(?<match>\\|=(?:\\{(?:[<>~][\\^~v]?|\\?[\\^~v])(?: [^}\\n]*)?\\}(?= ))?)', T::PROPERTY),
