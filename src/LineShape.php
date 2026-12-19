@@ -41,14 +41,14 @@ final class LineShape
      *
      * @var string
      */
-    public const CONTAINER_PREFIX = '(?:[ \t]*(?:>[ \t]?|' . self::ITEM_OPENER . '))*';
+    public const CONTAINER_PREFIX = '(?>(?:[ \t]*+(?:>[ \t]++|' . self::ITEM_OPENER . '))*+)';
 
     /**
      * One item marker with the spaces behind it.
      *
      * @var string
      */
-    private const ITEM_OPENER = '(?:[-*](?:[ \t]+\[[ xX]\])?|\d+[.)]|\.|[A-Za-z][.)]|[ivxlcdmIVXLCDM]+[.)]|\[\^[^\]\n]+\]:)[ \t]+';
+    private const ITEM_OPENER = '(?:[-*](?:[ \t]+\[[ xX]\])?|\d+[.)]|\.|[A-Za-z][.)]|(?:[ivxlcdm]+|[IVXLCDM]+)[.)]|\[\^[^\]\n]+\]:)[ \t]++';
 
     /**
      * Code and div opener heads that leave an attribute slot at the end of the line (C2-B-119, C2-B-122, C2-B-254):
@@ -263,6 +263,7 @@ final class LineShape
         $lineBlock = null;
         $quotes = $offset = $divs = $row = 0;
         $blankAbove = true;
+        $blankBody = false;
         $payload = false;
         foreach (explode("\n", $content) as $line) {
             $depth = strspn(str_replace([' ', "\t"], '', $line), '>');
@@ -270,8 +271,9 @@ final class LineShape
             // A code fence, comment block or metadata body is opaque: no line in it changes the state.
             if ($payload || isset($inert[$offset])) {
                 $states[$offset] = ['lazy' => false, 'lineBlock' => false, 'inDiv' => $divs > 0, 'belowId' => false, 'meta' => false, 'opaque' => true, 'continues' => false];
+                // A blank line of a fence that its item's end closes still separates the next block.
+                $blankAbove = !$payload && trim($line) === '';
                 $payload = $payload && preg_match('/^---[ \t]*\r?$/', $line) !== 1;
-                $blankAbove = false;
                 $offset += strlen($line) + 1;
                 $row++;
 
@@ -295,7 +297,7 @@ final class LineShape
             if ($depth > $quotes || ($open && $openInItem && $isItem)) {
                 $open = false;
             }
-            $role = $lineBlock === null ? null : self::lineBlockLine($line, $lineBlock['depth'], $lineBlock['indent'], $blankAbove);
+            $role = $lineBlock === null ? null : self::lineBlockLine($line, $lineBlock['depth'], $lineBlock['indent'], $blankBody);
             if ($role === 'exit') {
                 // The quote or item that held the line block ended, and the div with it.
                 $divs = max(0, $divs - $lineBlock['counted']);
@@ -324,6 +326,7 @@ final class LineShape
                 $pendingAttributes = $attributeLine && $depth === 0 && !$isItem;
             }
             $blankAbove = trim($line) === '';
+            $blankBody = trim($body) === '';
             if (preg_match('/^[ \t]*%%(?!%)/', $body) === 1) {
                 $open = $open && preg_match('/^[ \t]*%%[ \t]*#(?:end)?region\b/', $body) !== 1;
             } elseif (trim($body) === '' || preg_match('/^[ \t]*(?:`{3,}|' . self::COLON_FENCE . '|%{3,})/', $body) === 1) {
@@ -332,7 +335,7 @@ final class LineShape
                 // A thematic break and a table row interrupt a paragraph (data/interrupters.json, rows e and f).
                 $open = false;
             } elseif (!$open) {
-                $text = $isItem ? (string)preg_replace(self::ITEM_MARKER, '', $body) : $body;
+                $text = $anyItem ? (string)preg_replace('/^[ \t]*' . self::ITEM_OPENER . '/', '', $body) : $body;
                 $open = !self::closedBlock($text);
                 $openInItem = $isItem;
                 $openInAnyItem = $anyItem;

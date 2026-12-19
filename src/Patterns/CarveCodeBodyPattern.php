@@ -41,7 +41,7 @@ use Tempest\Highlight\Tokens\TokenType;
   $a', output: null)]
 final readonly class CarveCodeBodyPattern implements Pattern
 {
-    private const string OPENER = '/^(?<prefix>(?:[ \t]*(?:>|[-*](?:[ \t]+\[[ xX]\])?|\d+[.)]|\.|[A-Za-z][.)]|[ivxlcdmIVXLCDM]+[.)]|\[\^[^\]\n]+\]:)(?=[ \t]))*[ \t]*)(?<fence>`{3,})(?<info>[^\n]*)$/';
+    private const string OPENER = '/^(?<prefix>(?:[ \t]*(?:>|[-*](?:[ \t]+\[[ xX]\])?|\d+[.)]|\.|[A-Za-z][.)]|(?:[ivxlcdm]+|[IVXLCDM]+)[.)]|\[\^[^\]\n]+\]:)(?=[ \t]))*[ \t]*)(?<fence>`{3,})(?<info>[^\n]*)$/';
 
     /**
      * Info strings whose body `DelimitedFenceInjection` highlights instead.
@@ -126,7 +126,8 @@ final readonly class CarveCodeBodyPattern implements Pattern
             }
             // A line-block body is text, so a backtick run there opens no fence; a comment block still does.
             $role = $lineBlock === null ? 'exit' : LineShape::lineBlockLine($line, $lineBlock['depth'], $lineBlock['indent'], $blankAbove);
-            $blankAbove = trim($line) === '';
+            // A quote-only line is blank inside its quote.
+            $blankAbove = trim((string)preg_replace('/^(?:[ \t]*>[ \t]?)*/', '', $line)) === '';
             if ($role !== 'exit') {
                 $lineBlock = $role === 'close' ? null : $lineBlock;
 

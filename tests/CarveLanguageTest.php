@@ -90,6 +90,10 @@ final class CarveLanguageTest extends TestCase
         yield 'C2-B-196 quoted line block ends with its quote' => ["> ::: |\n> a\n\n::: note {.x}\nb\n:::\n", 'hl-comment">::: note</span> <span class="hl-attribute">{.x}</span>', true];
         yield 'C2-B-196 item line block ends with its item' => ["- first\n\n  ::: |\n  a\n\n::: note {.x}\nb\n:::\n", 'hl-comment">::: note</span> <span class="hl-attribute">{.x}</span>', true];
         yield 'C2-B-196 tab before the sigil opens no line block' => [":::\t|\n::: note {.x}\n:::\n:::\n", 'hl-comment">::: note</span> <span class="hl-attribute">{.x}</span>', true];
+        yield 'C2-B-025 glued quote mark opens no div' => [">::: note {table}\n", 'hl-comment', false];
+        yield 'C2-B-025 mixed-case roman marker is text' => ["iV. ```php\n    x\n", 'carve-code', false];
+        yield 'C2-B-238 leaf line after an auto-numbered item fence' => [". ```php\n  body\n  ```\n::a[x]\n", 'hl-keyword">::a[</span>', true];
+        yield 'C2-B-232 metadata after an unclosed item fence' => ["- ```php\n  body\n\n---yaml\na: 1\n---\n", 'hl-comment">---yaml', true];
         yield 'C2-B-118 inline code line is no fence' => ["```foo``` bar\n\n::: note {.x}\n", 'hl-comment">```foo', false];
         yield 'C2-B-254 opener shape inside a code body' => ["````\n```php {.x}\n````\n", 'hl-attribute', false];
     }
@@ -108,6 +112,14 @@ final class CarveLanguageTest extends TestCase
         $html = $highlighter->parse('::: note "' . str_repeat('a', 10000) . '" {title="' . str_repeat('b', 10000) . '"}', 'carve');
 
         self::assertStringContainsString('<span class="hl-attribute">{title=', $html);
+    }
+
+    public function testLongContainerPrefixKeepsLaterOpeners(): void
+    {
+        $highlighter = (new Highlighter())->addLanguage(new CarveLanguage());
+        $html = $highlighter->parse(str_repeat('> ', 40) . "text\n\n::: note {table}\n", 'carve');
+
+        self::assertStringContainsString('<span class="hl-attribute">{table}</span>', $html);
     }
 
     public function testPublicRegistration(): void
