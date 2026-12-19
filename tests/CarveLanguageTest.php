@@ -78,6 +78,29 @@ final class CarveLanguageTest extends TestCase
         yield 'C2-B-254 sigil div takes no attributes' => ["::: > {.x}\nq\n:::\n", 'hl-comment">::: &gt; {.x}</span>', true];
         yield 'C2-B-254 attributes before a title are words' => ["::: note {.x} \"T\"\nb\n:::\n", 'hl-attribute', false];
         yield 'C2-B-254 two spaces after an empty code opener' => ["```  {.x}\ncode\n```\n", 'hl-attribute', false];
+        yield 'C2-B-025 quoted div opener' => ["> ::: note {.x}\n> b\n> :::\n", '&gt;</span> <span class="hl-comment">::: note</span> <span class="hl-attribute">{.x}</span>', true];
+        yield 'C2-B-025 fence opener in an item' => ["- ```php {.x}\n  b\n  ```\n", '-</span> <span class="hl-comment">```php</span> <span class="hl-attribute">{.x}</span>', true];
+        yield 'C2-B-025 auto-numbered item fence body' => [". ```php\n  ::: note {.x}\n  ```\n", 'carve-code">  ::: note {.x}</span>', true];
+        yield 'C2-B-024 quote marker below text is lazy' => ["text\n> ::: note {.x}\n", 'hl-comment', false];
+        yield 'C2-B-024 list marker below text is lazy' => ["text\n- ```php {.x}\n", 'hl-comment">```php', false];
+        yield 'C2-B-232 metadata after an item fence' => ["- ```php\n  body\n  ```\n\n---yaml\na: 1\n---\n", 'hl-comment">---yaml', true];
+        yield 'C2-B-196 opener shape in a line block is text' => ["::: |\n::: note {table}\n:::\n", 'hl-attribute', false];
+        yield 'C2-B-196 lazy line in an item line block' => ["- first\n\n  ::: |\n  a\nb\n  :::\n\n::: note {.x}\n", 'hl-comment">::: note</span> <span class="hl-attribute">{.x}</span>', true];
+        yield 'C2-B-196 backtick run in a line block opens no fence' => ["::: |\n```php\nx\n:::\n", 'carve-code', false];
+        yield 'C2-B-196 quoted line block ends with its quote' => ["> ::: |\n> a\n\n::: note {.x}\nb\n:::\n", 'hl-comment">::: note</span> <span class="hl-attribute">{.x}</span>', true];
+        yield 'C2-B-196 item line block ends with its item' => ["- first\n\n  ::: |\n  a\n\n::: note {.x}\nb\n:::\n", 'hl-comment">::: note</span> <span class="hl-attribute">{.x}</span>', true];
+        yield 'C2-B-196 tab before the sigil opens no line block' => [":::\t|\n::: note {.x}\n:::\n:::\n", 'hl-comment">::: note</span> <span class="hl-attribute">{.x}</span>', true];
+        yield 'C2-B-025 glued quote mark opens no div' => [">::: note {table}\n", 'hl-comment', false];
+        yield 'C2-B-025 mixed-case roman marker is text' => ["iV. ```php\n    x\n", 'carve-code', false];
+        yield 'C2-B-238 leaf line after an auto-numbered item fence' => [". ```php\n  body\n  ```\n::a[x]\n", 'hl-keyword">::a[</span>', true];
+        yield 'C2-B-232 metadata after an unclosed item fence' => ["- ```php\n  body\n\n---yaml\na: 1\n---\n", 'hl-comment">---yaml', true];
+        yield 'C2-B-118 inline code in an item paragraph' => [". ```foo``` bar\n::a[x]\n", 'hl-keyword">::a[', false];
+        yield 'C2-B-238 leaf line after a quoted item fence' => [">   - ```php\n>     b\n>     ```\n> ::a[x]\n", 'hl-keyword">::a[</span>', true];
+        yield 'C2-B-196 a dedented fence ends an item line block' => ["- first\n\n  ::: |\n  >>\n```php\nx\n  :::\n", 'carve-code">x</span>', true];
+        yield 'C2-B-196 a dedented colon run opens a div' => ["- first\n\n  ::: |\n  a\n::: note {.x}\n", 'hl-attribute">{.x}</span>', true];
+        yield 'C2-B-036 a word with a dot is no roman marker' => [">   civil. # title\n> ::a[x]\n", 'hl-keyword">::a[', false];
+        yield 'C2-B-036 sibling opener after an overlong number' => ["- first\n  1234567890. another\n- ::: note {.x}\n", 'hl-attribute">{.x}</span>', true];
+        yield 'C2-B-118 inline code line is no fence' => ["```foo``` bar\n\n::: note {.x}\n", 'hl-comment">```foo', false];
         yield 'C2-B-254 opener shape inside a code body' => ["````\n```php {.x}\n````\n", 'hl-attribute', false];
     }
 
@@ -95,6 +118,14 @@ final class CarveLanguageTest extends TestCase
         $html = $highlighter->parse('::: note "' . str_repeat('a', 10000) . '" {title="' . str_repeat('b', 10000) . '"}', 'carve');
 
         self::assertStringContainsString('<span class="hl-attribute">{title=', $html);
+    }
+
+    public function testLongContainerPrefixKeepsLaterOpeners(): void
+    {
+        $highlighter = (new Highlighter())->addLanguage(new CarveLanguage());
+        $html = $highlighter->parse(str_repeat('> ', 40) . "text\n\n::: note {table}\n", 'carve');
+
+        self::assertStringContainsString('<span class="hl-attribute">{table}</span>', $html);
     }
 
     public function testPublicRegistration(): void

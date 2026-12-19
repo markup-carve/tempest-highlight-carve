@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MarkupCarve\TempestHighlight\Patterns;
 
+use MarkupCarve\TempestHighlight\LineShape;
 use MarkupCarve\TempestHighlight\Tokens\CarveCodeTokenType;
 use Tempest\Highlight\Pattern;
 use Tempest\Highlight\PatternTest;
@@ -28,9 +29,19 @@ use Tempest\Highlight\Tokens\TokenType;
 > ```', output: '*a*')]
 #[PatternTest(input: '```
 ```', output: null)]
+#[PatternTest(input: '. ```php
+  $a', output: '  $a')]
+#[PatternTest(input: 'a. ```php
+   $a', output: '   $a')]
+#[PatternTest(input: 'ii. ```php
+    $a', output: '    $a')]
+#[PatternTest(input: '- [ ] ```php
+      $a', output: '      $a')]
+#[PatternTest(input: '+ ```php
+  $a', output: null)]
 final readonly class CarveCodeBodyPattern implements Pattern
 {
-    private const string OPENER = '/^(?<prefix>(?:[ \t]*(?:>|[-*]|\d+[.)]|[A-Za-z]\))(?=[ \t])|[A-Za-z]\.(?=  ))*[ \t]*)(?<fence>`{3,})(?<info>[^\n]*)$/';
+    private const string OPENER = '/^(?<prefix>(?:[ \t]*(?:>|[-*](?:[ \t]+\[[ xX]\])?|\d{1,9}[.)]|\.|[A-Za-z][.)]|(?:(?=[ivxlcdm]{2})m{0,3}(?:cm|cd|d?c{0,3})(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3})|(?=[IVXLCDM]{2})M{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3}))[.)]|\[\^[^\]\n]+\]:)(?=[ \t]))*[ \t]*)(?<fence>`{3,})(?<info>[^\n]*)$/';
 
     /**
      * Info strings whose body `DelimitedFenceInjection` highlights instead.
@@ -72,6 +83,8 @@ final readonly class CarveCodeBodyPattern implements Pattern
         $indent = 0;
         $injected = false;
         $comment = null;
+        $lineBlock = null;
+        $blankAbove = false;
         foreach (explode("\n", $content) as $line) {
             $length = strlen($line);
             $start = $offset;
@@ -111,7 +124,19 @@ final readonly class CarveCodeBodyPattern implements Pattern
 
                 continue;
             }
-            $this->open($line, $fence, $depth, $indent, $injected);
+            // A line-block body is text, so a backtick run there opens no fence; a comment block still does.
+            $role = $lineBlock === null ? 'exit' : LineShape::lineBlockLine($line, $lineBlock['depth'], $lineBlock['indent'], $blankAbove);
+            // A quote-only line is blank inside the quote that holds the line block.
+            $blankAbove = trim(LineShape::insideQuotes($line, $lineBlock['depth'] ?? 0) ?? '') === '';
+            if ($role !== 'exit') {
+                $lineBlock = $role === 'close' ? null : $lineBlock;
+
+                continue;
+            }
+            $lineBlock = LineShape::lineBlockOpener($line);
+            if ($lineBlock === null) {
+                $this->open($line, $fence, $depth, $indent, $injected);
+            }
         }
 
         return ['match' => $matches, 'inert' => $inert];
