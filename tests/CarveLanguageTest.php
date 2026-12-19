@@ -89,6 +89,14 @@ final class CarveLanguageTest extends TestCase
         self::assertSame(20000, substr_count($html, 'hl-keyword">::a[</span>'));
     }
 
+    public function testLongOpenerValuesKeepTheirAttributes(): void
+    {
+        $highlighter = (new Highlighter())->addLanguage(new CarveLanguage());
+        $html = $highlighter->parse('::: note "' . str_repeat('a', 10000) . '" {title="' . str_repeat('b', 10000) . '"}', 'carve');
+
+        self::assertStringContainsString('<span class="hl-attribute">{title=', $html);
+    }
+
     public function testPublicRegistration(): void
     {
         $language = new CarveLanguage();
