@@ -154,7 +154,7 @@ final class LineShape
      *
      * @var string
      */
-    private const ITEM_MARKER = '/^[ \t]*(?:[-*+]|\d+[.)]|:|\[\^[^\]\n]+\]:)[ \t]+/';
+    private const ITEM_MARKER = '/^[ \t]*(?:[-*+]|\d{1,9}[.)]|:|\[\^[^\]\n]+\]:)[ \t]+/';
 
     /**
      * Block shapes that never open a paragraph, so the line below them is no lazy line.
