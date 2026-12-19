@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MarkupCarve\TempestHighlight\Patterns;
 
 use MarkupCarve\TempestHighlight\FencedLines;
+use MarkupCarve\TempestHighlight\LineShape;
 use Tempest\Highlight\Pattern;
 use Tempest\Highlight\PatternTest;
 use Tempest\Highlight\Tokens\TokenTypeEnum;
@@ -34,7 +35,7 @@ final readonly class CarveDefinitionBodyPattern implements Pattern
      */
     public function match(string $content): array
     {
-        $lines = explode("\n", $content);
+        $lines = explode("\n", LineShape::text($content)->view(false));
         $fenced = FencedLines::of($lines);
         $body = [];
         $found = [];

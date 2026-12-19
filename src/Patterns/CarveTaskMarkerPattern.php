@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace MarkupCarve\TempestHighlight\Patterns;
 
-use Tempest\Highlight\IsPattern;
+use MarkupCarve\TempestHighlight\LineBlockPattern;
 use Tempest\Highlight\Pattern;
 use Tempest\Highlight\PatternTest;
 use Tempest\Highlight\Tokens\TokenTypeEnum;
@@ -17,7 +17,9 @@ use Tempest\Highlight\Tokens\TokenTypeEnum;
 #[PatternTest(input: '- [?] maybe', output: '[?]')]
 final readonly class CarveTaskMarkerPattern implements Pattern
 {
-    use IsPattern;
+    use LineBlockPattern;
+
+    private const bool INLINE = false;
 
     public function getPattern(): string
     {

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace MarkupCarve\TempestHighlight\Patterns;
 
-use Tempest\Highlight\IsPattern;
+use MarkupCarve\TempestHighlight\LineBlockPattern;
 use Tempest\Highlight\Pattern;
 use Tempest\Highlight\PatternTest;
 use Tempest\Highlight\Tokens\TokenTypeEnum;
@@ -33,7 +33,9 @@ use Tempest\Highlight\Tokens\TokenTypeEnum;
 #[PatternTest(input: '{{ a.crv @lines:1-2 }} @user', output: '@user')]
 final readonly class CarveMentionPattern implements Pattern
 {
-    use IsPattern;
+    use LineBlockPattern;
+
+    private const bool INLINE = true;
 
     public function getPattern(): string
     {

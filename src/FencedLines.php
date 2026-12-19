@@ -23,7 +23,7 @@ final class FencedLines
             $bare = rtrim(ltrim($line, " \t>"), "\r");
             if ($fence !== null) {
                 $fenced[$row] = true;
-                if (preg_match('/^' . preg_quote($fence[0], '/') . '{' . strlen($fence) . ',}[ \t]*$/', $bare)) {
+                if (LineShape::bareRun($bare, '`', strlen($fence))) {
                     $fence = null;
                 }
 

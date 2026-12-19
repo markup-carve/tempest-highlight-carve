@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace MarkupCarve\TempestHighlight\Patterns;
 
-use MarkupCarve\TempestHighlight\FencedLines;
+use MarkupCarve\TempestHighlight\LineShape;
 use Tempest\Highlight\Pattern;
 use Tempest\Highlight\PatternTest;
 use Tempest\Highlight\Tokens\TokenTypeEnum;
@@ -37,12 +37,12 @@ final readonly class CarveBlockquoteMarkerPattern implements Pattern
         $found = [];
         $offset = 0;
         $lines = explode("\n", $content);
-        $fenced = FencedLines::of($lines);
-        foreach ($lines as $row => $line) {
+        $fenced = LineShape::inertLines($content);
+        foreach ($lines as $line) {
             $pos = strspn($line, " \t");
             $first = true;
             // A fence line keeps only its first marker, which may be the prefix of a quoted fence.
-            while (($first || !isset($fenced[$row])) && preg_match(self::OPENER, $line, $m, PREG_UNMATCHED_AS_NULL, $pos)) {
+            while (($first || !isset($fenced[$offset])) && preg_match(self::OPENER, $line, $m, PREG_UNMATCHED_AS_NULL, $pos)) {
                 if (isset($m['quote'])) {
                     // The first marker keeps its indentation in the token, as before.
                     $found[] = $first ? [substr($line, 0, $pos + 1), $offset] : ['>', $offset + $pos];

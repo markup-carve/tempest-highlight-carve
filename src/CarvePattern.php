@@ -10,10 +10,20 @@ use Tempest\Highlight\Tokens\TokenTypeEnum;
 
 final readonly class CarvePattern implements Pattern
 {
-    use IsPattern;
+    use IsPattern {
+        match as private matchSource;
+    }
 
-    public function __construct(private string $pattern, private TokenTypeEnum $tokenType)
+    public function __construct(private string $pattern, private TokenTypeEnum $tokenType, private bool $block = false)
     {
+    }
+
+    /**
+     * @return array{match?: array<int, array{string, int}>}
+     */
+    public function match(string $content): array
+    {
+        return $this->matchSource($this->block ? LineShape::text($content)->view(false) : $content);
     }
 
     public function getPattern(): string

@@ -11,8 +11,6 @@ final class FenceTracker
      */
     private const string INJECTED = '/^(?:csv|tsv)[ \t]*\r?$/';
 
-    private const string COMMENT_FENCE = '/^[ \t]*(%{3,})[ \t]*\r?$/';
-
     /**
      * @var list<array{string, int}>
      */
@@ -24,9 +22,9 @@ final class FenceTracker
     public private(set) array $inert = [];
 
     /**
-     * Whether the scan ever guessed where a code fence starts or ends: an item or indent held it, a dedent released it, or a closer at another column did not.
+     * @var list<array{string, int}>
      */
-    public private(set) bool $released = false;
+    public private(set) array $comments = [];
 
     private ?string $fence = null;
 
@@ -38,11 +36,26 @@ final class FenceTracker
 
     private ?string $comment = null;
 
-    public function consume(string $line, int $offset): bool
+    /**
+     * Preserve the flat code-coloring convention in documents without a line-block candidate.
+     * Locating line blocks requires container ownership and same-container closers (C2-B-109).
+     */
+    public function __construct(private readonly bool $trackContainers)
+    {
+    }
+
+    public function consume(string $line, int $offset, int $lineWidth = 0): bool
     {
         if ($this->comment !== null) {
-            if (preg_match(self::COMMENT_FENCE, $line, $match) && strlen($match[1]) >= strlen($this->comment)) {
+            $rest = LineShape::insideQuotes($line, $this->depth);
+            if (LineShape::bareRun($rest ?? $line, '%', strlen($this->comment))) {
                 $this->comment = null;
+            } elseif ($rest === null || ($lineWidth && LineShape::bareRun($rest, ':', $lineWidth))) {
+                $this->comment = null;
+
+                return false;
+            } elseif ($rest !== '') {
+                $this->comments[] = [$rest, $offset + strlen($line) - strlen($rest)];
             }
         } elseif ($this->fence === null || !$this->consumeCode($line, $offset)) {
             return false;
@@ -59,18 +72,12 @@ final class FenceTracker
         if ($rest === null || (trim($rest) !== '' && $column < $this->indent)) {
             // The quote or item ended. Reconsider this line outside the fence.
             $this->fence = null;
-            // A quote that ended surely ended the fence; a dedent is a guess.
-            $this->released = $this->released || $rest !== null;
 
             return false;
         }
-        if ($column === $this->indent && preg_match('/^`{' . strlen((string)$this->fence) . ',}[ \t]*\r?$/', substr($rest, $column))) {
+        if (($this->trackContainers || $column === $this->indent) && LineShape::bareRun($rest, '`', strlen((string)$this->fence))) {
             $this->fence = null;
         } elseif (trim($rest) !== '') {
-            // A closer at another column may still end the fence (C2-B-109); the scan keeps it as code.
-            $text = ltrim($rest, " \t");
-            $run = strspn($text, '`');
-            $this->released = $this->released || ($run >= strlen((string)$this->fence) && trim(substr($text, $run)) === '');
             if ($this->injected) {
                 return true;
             }
@@ -80,21 +87,24 @@ final class FenceTracker
         return true;
     }
 
-    public function open(string $line, bool $lineBlock): void
+    public function open(string $line, ?int $lineDepth): void
     {
-        if (preg_match(self::COMMENT_FENCE, $line, $match)) {
-            $this->comment = $match[1];
+        $prefixPattern = $lineDepth === null ? LineShape::CONTAINER_PREFIX . '(?:: )?' : '';
+        $comment = $this->trackContainers ? '/^(' . $prefixPattern . '[ \t]*)(%{3,})/' : '/^([ \t]*)(%{3,})[ \t]*\r?$/';
+        $body = $lineDepth === null ? $line : LineShape::insideQuotes($line, $lineDepth);
+        if ($body !== null && preg_match($comment, $body, $match)) {
+            $this->comment = $match[2];
+            $this->depth = $lineDepth ?? substr_count($match[1], '>');
 
             return;
         }
-        if ($lineBlock || !preg_match('/^(' . LineShape::CONTAINER_PREFIX . '[ \t]*)(`{3,})([^`\n]*)$/', $line, $match)) {
+        if ($lineDepth !== null || !preg_match('/^(' . LineShape::CONTAINER_PREFIX . '[ \t]*)(`{3,})([^`\n]*)$/', $line, $match)) {
             return;
         }
         [, $prefix, $this->fence, $info] = $match;
-        // Whether an item or an indent holds the fence is a guess; plain quote marks are not.
-        $this->released = $this->released || preg_match('/^(?:> )*$/', $prefix) !== 1;
         $this->depth = (int)preg_match_all('/(?<![^ \t])>/', $prefix);
-        $this->indent = strlen((string)LineShape::insideQuotes($prefix, $this->depth));
+        $tail = (string)LineShape::insideQuotes($prefix, $this->depth);
+        $this->indent = $this->trackContainers ? (new FencePrefix($prefix))->indent : strlen($tail);
         $this->injected = trim($prefix) === '' && preg_match(self::INJECTED, $info) === 1;
     }
 }
