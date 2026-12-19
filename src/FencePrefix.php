@@ -21,9 +21,9 @@ final class FencePrefix
 
     public private(set) int $indent = 0;
 
-    public function __construct(string $prefix, ?int $itemColumn = null)
+    public function __construct(string $prefix, ?ItemColumn $itemColumn = null)
     {
-        $this->indent = $itemColumn === null ? 0 : $itemColumn + 1;
+        $this->indent = $itemColumn?->depth === 0 ? $itemColumn->column + 1 : 0;
         $origin = 0;
         $at = 0;
         $length = strlen($prefix);
@@ -34,8 +34,8 @@ final class FencePrefix
                 $at += strlen($marker[0]);
             } elseif (($prefix[$at] ?? '') === '>') {
                 $this->columns[] = $this->indent;
-                $this->indent = 0;
                 $this->depth++;
+                $this->indent = $itemColumn?->depth === $this->depth ? $itemColumn->column + 1 : 0;
                 $origin = $at += 2;
             } else {
                 break;
@@ -43,7 +43,12 @@ final class FencePrefix
         }
     }
 
-    public static function column(string $indent): int
+    public static function indentation(string $line): int
+    {
+        return self::column(substr($line, 0, strspn($line, " \t")));
+    }
+
+    private static function column(string $indent): int
     {
         if (!str_contains($indent, "\t")) {
             return strlen($indent);
@@ -61,8 +66,9 @@ final class FencePrefix
         $at = 0;
         foreach ($this->columns as $minimum) {
             $spaces = strspn($line, " \t", $at);
+            $column = self::column(substr($line, $at, $spaces));
             $at += $spaces;
-            if ($spaces < $minimum || !preg_match('/\G>(?: |(?=\r?$))/', $line, $marker, 0, $at)) {
+            if ($column < $minimum || !preg_match('/\G>(?: |(?=\r?$))/', $line, $marker, 0, $at)) {
                 return null;
             }
             $at += strlen($marker[0]);

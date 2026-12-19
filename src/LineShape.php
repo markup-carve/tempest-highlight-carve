@@ -197,7 +197,7 @@ final class LineShape
     private ?int $itemColumn = null;
 
     /**
-     * @var list<int>
+     * @var list<\MarkupCarve\TempestHighlight\ItemColumn>
      */
     private array $itemColumns = [];
 
@@ -239,7 +239,7 @@ final class LineShape
      *
      * @return array{prefix: \MarkupCarve\TempestHighlight\FencePrefix, width: int}|null
      */
-    public static function lineBlockOpener(string $line, ?int $itemColumn = null): ?array
+    public static function lineBlockOpener(string $line, ?ItemColumn $itemColumn = null): ?array
     {
         if (preg_match('/^(?<prefix>' . self::CONTAINER_PREFIX . ')(?<indent>[ \t]*)(?<run>:{3,}) +\|/', $line, $match) !== 1) {
             return null;
@@ -257,7 +257,7 @@ final class LineShape
     private function lineBlockLine(string $line, FencePrefix $prefix, int $width): string
     {
         $rest = $prefix->body($line);
-        if ($rest !== null && (trim($rest) === '' || FencePrefix::column(substr($rest, 0, strspn($rest, " \t"))) >= $prefix->indent)) {
+        if ($rest !== null && (trim($rest) === '' || FencePrefix::indentation($rest) >= $prefix->indent)) {
             return self::bareRun($rest, ':', $width) ? 'close' : 'stay';
         }
         $text = $rest ?? $line;
@@ -372,7 +372,8 @@ final class LineShape
 
             return;
         }
-        if ($this->lineBlock === null && self::opensMetadata($line, $row, $this->blankAbove, $this->pendingAttributes, $this->divs)) {
+        $inside = $this->trackLineBlock($line, $offset);
+        if (!$inside && self::opensMetadata($line, $row, $this->blankAbove, $this->pendingAttributes, $this->divs)) {
             $this->lines[$offset] = ['lazy' => false, 'lineBlock' => false, 'inDiv' => false, 'belowId' => false, 'meta' => true, 'opaque' => false, 'continues' => false];
             $this->headingPrefix = null;
             $this->payload = true;
@@ -380,25 +381,18 @@ final class LineShape
 
             return;
         }
-        if ($row === 0 && str_starts_with($line, "\xEF\xBB\xBF")) {
-            $line = substr($line, 3);
-        }
-        $this->readBlock($line, $offset);
+        $bom = $row === 0 && str_starts_with($line, "\xEF\xBB\xBF") ? 3 : 0;
+        $this->readBlock(substr($line, $bom), $offset, $inside, $bom);
     }
 
-    private function readBlock(string $line, int $offset): void
+    private function readBlock(string $line, int $offset, bool $inside, int $bom): void
     {
         preg_match('/^(?:[ \t]*>(?: |(?=\r?$)))*/', $line, $prefix);
         $markers = $prefix[0] ?? '';
         $depth = substr_count($markers, '>');
         $body = substr($line, strlen($markers));
         $item = preg_match('/^[ \t]*' . self::ITEM_OPENER . '/', $body) === 1;
-        $inside = $this->trackLineBlock($line, $offset);
-        if ($this->open && !$this->definitionText && $item && $this->interruptsItem($body, $depth)) {
-            $this->open = false;
-        }
-        $newQuote = $depth > $this->quotes || $this->outsideQuotedItem($line, $depth);
-        $continues = $this->open && ($newQuote || $item);
+        $continues = $this->continuesParagraph($body, $line, $depth, $item);
         $this->lines[$offset] = ['lazy' => $this->open, 'lineBlock' => $inside, 'inDiv' => $this->divs > 0, 'belowId' => $this->pendingId, 'meta' => false, 'opaque' => false, 'continues' => $continues];
         $this->blankAbove = trim($line) === '';
         if ($continues) {
@@ -417,15 +411,27 @@ final class LineShape
 
             return;
         }
-        $this->fences->open($line, $this->lineBlock['prefix']->depth ?? null);
-        if (!$inside) {
-            $this->trackDiv($line, $body);
+        if ($inside) {
+            $this->fences->open($line, $this->lineBlock['prefix'] ?? null, null);
+        } else {
+            $owner = $this->itemOwner($line, $depth);
+            $this->fences->open($line, null, $owner);
+            $this->trackDiv($line, $body, $owner);
             $this->trackParagraph($body, $depth, $item);
             if (!$this->open && preg_match('/^(' . self::CONTAINER_PREFIX . '[ \t]*)((?:#{1,6}|={1,6}) +(?![ \t]*$)[^\n]+)$/', $line, $heading)) {
                 $this->headingPrefix = (string)preg_replace('/[^> \t]/', ' ', $heading[1]);
-                $this->headingLines[$offset + strlen($heading[1])] = $heading[2];
+                $this->headingLines[$offset + $bom + strlen($heading[1])] = $heading[2];
             }
         }
+    }
+
+    private function continuesParagraph(string $body, string $line, int $depth, bool $item): bool
+    {
+        if ($this->open && !$this->definitionText && $item && $this->interruptsItem($body, $depth)) {
+            $this->open = false;
+        }
+
+        return $this->open && ($item || $depth > $this->quotes || $this->outsideQuotedItem($line, $depth));
     }
 
     /**
@@ -513,21 +519,28 @@ final class LineShape
         return $role !== 'exit';
     }
 
-    private function trackDiv(string $line, string $body): void
+    private function itemOwner(string $line, int $depth): ?ItemColumn
+    {
+        while ($this->itemColumns) {
+            $owner = end($this->itemColumns);
+            if ($owner->owns($line, $depth)) {
+                return $owner;
+            }
+            array_pop($this->itemColumns);
+        }
+
+        return null;
+    }
+
+    private function trackDiv(string $line, string $body, ?ItemColumn $owner): void
     {
         $counted = 0;
         if ($line === $body && preg_match('/^[ \t]*:{3,}[ \t]*$/', $body) === 1) {
-            $this->divs = $this->divs === 0 ? 1 : $this->divs - 1;
+            $this->divs = $this->divs === 0 && $owner === null ? 1 : max(0, $this->divs - 1);
         } elseif ($line === $body && preg_match('/^[ \t]*' . self::COLON_FENCE . '[ \t]*\S/', $body) === 1) {
             $this->divs++;
             $counted = 1;
         }
-        $indent = strspn($line, " \t");
-        $blank = trim($line) === '';
-        while (!$blank && $this->itemColumns && end($this->itemColumns) >= $indent) {
-            array_pop($this->itemColumns);
-        }
-        $owner = $this->itemColumns ? end($this->itemColumns) : null;
         $opener = self::lineBlockOpener($line, $owner);
         if ($opener !== null) {
             $this->lineBlock = $opener + ['counted' => $counted];
@@ -542,15 +555,9 @@ final class LineShape
 
             return;
         }
-        $this->definitionText = ($depth > 0 || $this->divs > 0 || strspn($body, " \t") > 0)
-            && preg_match('/^[ \t]*(?:\[[^\]]+\]|\{\$[^}]+\}): /', $body) === 1;
-        if ($this->definitionText || ($this->abbreviation && preg_match('/^[ \t]+\S/', $body))) {
-            $this->open = true;
-            $this->quotes = $depth;
-
+        if ($this->definitionIsText($body, $depth)) {
             return;
         }
-        $this->abbreviation = str_starts_with($body, '*[');
         $attributeLine = !$this->open && preg_match('/^[ \t]*(?:' . self::ATTRIBUTE_BLOCK . ')+[ \t]*$/', $body) === 1;
         $this->pendingId = $attributeLine && ($this->pendingId || self::holdsId($body));
         $this->pendingAttributes = $attributeLine && $depth === 0;
@@ -560,17 +567,39 @@ final class LineShape
                 $this->itemColumn = null;
             }
         } elseif (!$this->open) {
-            $text = $item ? (string)preg_replace('/^' . self::CONTAINER_PREFIX . '/', '', $body) : $body;
-            $this->open = !self::closedBlock($text);
+            $this->startParagraph($body, $depth, $item);
+        }
+    }
+
+    private function definitionIsText(string $body, int $depth): bool
+    {
+        $this->definitionText = ($depth > 0 || $this->divs > 0 || strspn($body, " \t") > 0)
+            && preg_match('/^[ \t]*(?:\[[^\]]+\]|\{\$[^}]+\}): /', $body) === 1;
+        if ($this->definitionText || ($this->abbreviation && preg_match('/^[ \t]+\S/', $body))) {
+            $this->open = true;
             $this->quotes = $depth;
-            if ($item && !str_starts_with($text, ':::')) {
-                $this->itemColumn = strspn($body, " \t");
-                $this->itemColumns[] = $this->itemColumn;
-                $this->itemDepth = $depth;
-                $this->quotes += substr_count(substr($body, 0, strlen($body) - strlen($text)), '>');
-            } elseif ($depth < $this->itemDepth || ($depth === $this->itemDepth && strspn($body, " \t") <= $this->itemColumn)) {
-                $this->itemColumn = null;
-            }
+
+            return true;
+        }
+        $this->abbreviation = preg_match('/^\*\[[^\]]+\]: /', $body) === 1;
+
+        return false;
+    }
+
+    private function startParagraph(string $body, int $depth, bool $item): void
+    {
+        $text = $item ? (string)preg_replace('/^' . self::CONTAINER_PREFIX . '/', '', $body) : $body;
+        $this->open = !self::closedBlock($text);
+        $this->quotes = $depth;
+        if ($item) {
+            $this->itemColumns[] = new ItemColumn($depth, FencePrefix::indentation($body));
+        }
+        if ($item && (!str_starts_with($text, ':::') || $this->lineBlock !== null)) {
+            $this->itemColumn = strspn($body, " \t");
+            $this->itemDepth = $depth;
+            $this->quotes += substr_count(substr($body, 0, strlen($body) - strlen($text)), '>');
+        } elseif ($depth < $this->itemDepth || ($depth === $this->itemDepth && strspn($body, " \t") <= $this->itemColumn)) {
+            $this->itemColumn = null;
         }
     }
 
