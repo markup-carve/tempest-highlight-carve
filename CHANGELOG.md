@@ -15,6 +15,7 @@ Fence and div openers color the attribute block they end with (Carve 0.2.3), and
 - A line with inline code such as ```` ```foo``` bar ```` is no longer painted as a fence (#46).
 - A quote or list line directly below paragraph text stays in that paragraph, so a fence opener or embed on it is no longer highlighted and the lines after it are not painted as code (#49).
 - A line inside a top-level or quoted line block that looks like a fence or div opener, as in `> ::: |` followed by `> ::: note`, stays plain text again, without comment or attribute tokens; only the closing `:::` is highlighted (#50).
+- Line-block text, also in list items and indented line blocks, no longer takes table, attribute, id, line-comment or fence colors that carve keeps literal (#52).
 
 ### Improvements
 
