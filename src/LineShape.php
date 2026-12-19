@@ -174,11 +174,20 @@ final class LineShape
     private array $lines = [];
 
     /**
-     * Offsets of the line-block body lines, which are text (C2-B-196); the closer is not one of them.
+     * Offsets of the line-block body lines, which are text (C2-B-196). Only lines that repeat the opener's own
+     * container marks are listed; a line the flat scan cannot place keeps its fence color.
      *
      * @var array<int, true>
      */
     private array $lineBlockText = [];
+
+    /**
+     * The marks that the body lines of the open line block repeat, as `textShape()` returns them, or null once its
+     * closer has passed.
+     *
+     * @var array{quotes: array<int, int>, indent: int}|null
+     */
+    private ?array $textShape = null;
 
     private FenceTracker $fences;
 
@@ -210,87 +219,46 @@ final class LineShape
     private bool $payload = false;
 
     /**
-     * @var array{quotes: array<int, int>, item: int|null, indent: int, counted: int}|null
+     * @var array{depth: int, indent: int, counted: int}|null
      */
     private ?array $lineBlock = null;
 
     /**
-     * A line-block opener, `::: |` behind optional container markers (C2-B-196), or null. `quotes` holds, per quote
-     * mark that holds the block, the column of the item marker it must stand right of, -1 where none; `item` is the
-     * marker column of an item that holds it behind the last mark; `indent` is the column its body lines keep there.
+     * A line-block opener, `::: |` behind optional container markers (C2-B-196): the quote depth it stands at and the
+     * column its body lines keep, or null.
      *
-     * @return array{quotes: array<int, int>, item: int|null, indent: int}|null
+     * @return array{depth: int, indent: int}|null
      */
     public static function lineBlockOpener(string $line): ?array
     {
         if (preg_match('/^(?<prefix>' . self::CONTAINER_PREFIX . ')(?<indent>[ \t]*):{3,} +\|/', $line, $match) !== 1) {
             return null;
         }
-        preg_match_all('/\G(?:(?<quote>[ \t]*>[ \t]?)|[ \t]*+' . self::ITEM_OPENER . ')/', $match['prefix'], $tokens, PREG_SET_ORDER);
-        $quotes = [];
-        $item = null;
-        $width = 0;
-        foreach ($tokens as $token) {
-            if (($token['quote'] ?? '') !== '') {
-                $quotes[] = $item ?? -1;
-                $item = null;
-                $width = 0;
-            } else {
-                $item = $width + strspn($token[0], " \t");
-                $width += strlen($token[0]);
-            }
-        }
+        $quotes = (string)preg_replace('/^(?:[ \t]*>[ \t]?)*/', '', $match['prefix']);
 
-        return ['quotes' => $quotes, 'item' => $item, 'indent' => strlen($match['prefix']) - strlen(implode('', array_column($tokens, 0))) + $width + strlen($match['indent'])];
+        return ['depth' => substr_count($match['prefix'], '>') - substr_count($quotes, '>'), 'indent' => strlen($quotes . $match['indent'])];
     }
 
     /**
      * How `$line` relates to an open line block: `close` for its closer, `exit` where the quote or item that holds
      * it has ended, so the line is outside it, and `stay` for a body line, which is text. A dedented line ends an item
-     * below a blank line, where it opens a block, or where a quote or item marker stands at or left of the item's
-     * marker; other text directly below a body line is a lazy line (C2-B-024, C2-B-026).
-     *
-     * @param string $line
-     * @param array{quotes: array<int, int>, item: int|null, indent: int} $block
-     * @param bool $blankAbove
+     * below a blank line or where it opens a block; other text directly below a body line is a lazy line (C2-B-024,
+     * C2-B-026).
      */
-    public static function lineBlockLine(string $line, array $block, bool $blankAbove): string
+    public static function lineBlockLine(string $line, int $depth, int $indent, bool $blankAbove): string
     {
-        $rest = self::insideContainers($line, $block['quotes']);
+        $rest = self::insideQuotes($line, $depth);
         if ($rest === null) {
             return 'exit';
         }
         if (trim($rest) === '') {
             return 'stay';
         }
-        $column = strspn($rest, " \t");
-        if ($column < $block['indent'] && ($blankAbove || self::closedBlock($rest))) {
-            return 'exit';
-        }
-        if ($block['item'] !== null && $column <= $block['item'] && preg_match('/^[ \t]*(?:>|' . self::ITEM_OPENER . ')/', $rest) === 1) {
+        if (strspn($rest, " \t") < $indent && ($blankAbove || self::closedBlock($rest))) {
             return 'exit';
         }
 
         return preg_match('/^[ \t]*:{3,}[ \t]*\r?$/', $rest) === 1 ? 'close' : 'stay';
-    }
-
-    /**
-     * `$line` without the quote marks that `$quotes` lists, each right of the item marker column it needs, or null
-     * where it lacks one.
-     *
-     * @param string $line
-     * @param array<int, int> $quotes
-     */
-    public static function insideContainers(string $line, array $quotes): ?string
-    {
-        foreach ($quotes as $marker) {
-            if (strspn($line, " \t") <= $marker || preg_match('/^[ \t]*>[ \t]?/', $line, $quote) !== 1) {
-                return null;
-            }
-            $line = substr($line, strlen($quote[0]));
-        }
-
-        return $line;
     }
 
     /**
@@ -477,16 +445,66 @@ final class LineShape
             return false;
         }
         $block = $this->lineBlock;
-        $role = self::lineBlockLine($line, $block, $this->blankBody);
-        $this->blankBody = trim(self::insideContainers($line, $block['quotes']) ?? '') === '';
-        if ($role === 'stay') {
-            $this->lineBlockText[$offset] = true;
-        } else {
+        $role = self::lineBlockLine($line, $block['depth'], $block['indent'], $this->blankBody);
+        $this->blankBody = trim(self::insideQuotes($line, $block['depth']) ?? '') === '';
+        $this->markText($line, $offset, $role === 'stay');
+        if ($role !== 'stay') {
             $this->divs = max(0, $this->divs - $block['counted']);
             $this->lineBlock = null;
         }
 
         return $role !== 'exit';
+    }
+
+    /**
+     * Lists `$line` as line-block text where it repeats every mark of the opener, each at least as far right, and
+     * keeps the body column; a bare colon run there is the closer and ends the listing.
+     */
+    private function markText(string $line, int $offset, bool $stays): void
+    {
+        $shape = $this->textShape;
+        if ($shape === null) {
+            return;
+        }
+        $rest = $line;
+        foreach ($shape['quotes'] as $column) {
+            if (strspn($rest, " \t") < $column || preg_match('/^[ \t]*>(?: |(?=\r?$))/', $rest, $quote) !== 1) {
+                $rest = null;
+
+                break;
+            }
+            $rest = substr($rest, strlen($quote[0]));
+        }
+        if (!$stays || ($rest !== null && preg_match('/^[ \t]*:{3,}[ \t]*\r?$/', $rest) === 1)) {
+            $this->textShape = null;
+        } elseif ($rest !== null && trim($rest) !== '' && strspn($rest, " \t") >= $shape['indent']) {
+            $this->lineBlockText[$offset] = true;
+        }
+    }
+
+    /**
+     * The container marks of a line-block opener line: per quote mark, the column it stands at behind the marks and
+     * item markers before it, and the column of the body behind the last mark.
+     *
+     * @return array{quotes: array<int, int>, indent: int}
+     */
+    private static function textShape(string $line): array
+    {
+        preg_match('/^' . self::CONTAINER_PREFIX . '[ \t]*/', $line, $prefix);
+        preg_match_all('/\G(?:(?<quote>[ \t]*>[ \t]?)|[ \t]*+' . self::ITEM_OPENER . ')/', $prefix[0] ?? '', $tokens, PREG_SET_ORDER);
+        $quotes = [];
+        $width = 0;
+        foreach ($tokens as $token) {
+            if (($token['quote'] ?? '') !== '') {
+                $quotes[] = $width + strspn($token[0], " \t");
+                $width = 0;
+            } else {
+                $width += strlen($token[0]);
+            }
+        }
+        $consumed = strlen(implode('', array_column($tokens, 0)));
+
+        return ['quotes' => $quotes, 'indent' => $width + strlen($prefix[0] ?? '') - $consumed];
     }
 
     private function trackDiv(string $line, string $body): void
@@ -500,33 +518,10 @@ final class LineShape
         }
         $opener = self::lineBlockOpener($line);
         if ($opener !== null) {
-            $this->lineBlock = $this->heldByItem($line, $opener) + ['counted' => $counted];
+            $this->textShape = self::textShape($line);
+            $this->lineBlock = $opener + ['counted' => $counted];
             $this->blankBody = false;
         }
-    }
-
-    /**
-     * A line block opened on a continuation line of an item (`- a`, blank, ` > ::: |`) is held by that item too.
-     *
-     * @param string $line
-     * @param array{quotes: array<int, int>, item: int|null, indent: int} $opener
-     *
-     * @return array{quotes: array<int, int>, item: int|null, indent: int}
-     */
-    private function heldByItem(string $line, array $opener): array
-    {
-        $depth = $this->itemDepth;
-        $rest = self::insideQuotes($line, $depth);
-        if ($this->itemColumn === null || $rest === null || strspn($rest, " \t") <= $this->itemColumn || preg_match('/^[ \t]*' . self::ITEM_OPENER . '/', $rest) === 1) {
-            return $opener;
-        }
-        if ($depth < count($opener['quotes'])) {
-            $opener['quotes'][$depth] = max($opener['quotes'][$depth], $this->itemColumn);
-        } elseif ($depth === count($opener['quotes']) && $opener['item'] === null) {
-            $opener['item'] = $this->itemColumn;
-        }
-
-        return $opener;
     }
 
     private function trackParagraph(string $body, int $depth, bool $item): void
