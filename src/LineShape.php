@@ -185,7 +185,7 @@ final class LineShape
      * The marks that the body lines of the open line block repeat, as `textShape()` returns them, or null once its
      * closer has passed.
      *
-     * @var array{quotes: array<int, int>, indent: int}|null
+     * @var array{quotes: array<int, int>, indent: int, run: int}|null
      */
     private ?array $textShape = null;
 
@@ -207,13 +207,8 @@ final class LineShape
     private bool $bodyAbove = false;
 
     /**
-     * Whether this line closed a comment the fence tracker does not read, so it must not open one there.
-     */
-    private bool $commentClosed = false;
-
-    /**
-     * Whether the line above was definition-shaped text behind container marks, which is a paragraph there
-     * (C2-B-081) though the scan reads it as a closed block.
+     * Whether the line above was definition-shaped text behind container marks or in a div, which is a paragraph
+     * there (C2-B-081) though the scan reads it as a closed block.
      */
     private bool $definitionAbove = false;
 
@@ -368,7 +363,8 @@ final class LineShape
     private function readLine(string $line, int $row, int $offset): void
     {
         $this->openAbove = $this->bodyAbove || ($this->open && $this->entersContainer($line, true)) || $this->definitionAbove;
-        $this->definitionAbove = preg_match('/^(?:[ \t]*>[ \t]?|' . self::ITEM_OPENER . ')+[ \t]*\*?\[(?!\^)[^\]\n]+\]:[ \t]/', $line) === 1;
+        $marks = $this->divs > 0 ? '*' : '+';
+        $this->definitionAbove = preg_match('/^(?:[ \t]*>[ \t]?|' . self::ITEM_OPENER . ')' . $marks . '[ \t]*\*?\[(?!\^)[^\]\n]+\]:[ \t]/', $line) === 1;
         $this->bodyAbove = false;
         if ($this->payload || $this->fences->consume($line, $offset)) {
             $this->lines[$offset] = ['lazy' => false, 'lineBlock' => false, 'inDiv' => $this->divs > 0, 'belowId' => false, 'meta' => false, 'opaque' => true, 'continues' => false];
@@ -414,9 +410,7 @@ final class LineShape
 
             return;
         }
-        if (!$this->commentClosed) {
-            $this->fences->open($line, $inside);
-        }
+        $this->fences->open($line, $inside);
         if (!$inside) {
             $this->trackDiv($line, $body);
             $this->trackParagraph($body, $depth, $item);
@@ -500,10 +494,9 @@ final class LineShape
         $shape = $this->textShape;
         // A comment block in a line block stays a comment (C2-B-123); a colon run in it closes nothing.
         if ($stays && ($this->comment !== null || preg_match('/^' . self::CONTAINER_PREFIX . '[ \t]*%{3,}/', $line) === 1)) {
-            $rest = $shape === null ? null : self::insideShape($line, $shape['quotes']);
-            if ($rest === null || (trim($rest) !== '' && strspn($rest, " \t") < $shape['indent'])) {
-                $this->textShape = null;
-            }
+            // Which lines the comment holds is beyond this scan, so later lines keep their fence color.
+            $this->textShape = null;
+            $this->shapeClosed = false;
 
             return;
         }
@@ -521,7 +514,7 @@ final class LineShape
         if ($rest !== null && trim($rest) === '') {
             return;
         }
-        $this->shapeClosed = $stays && $rest !== null && preg_match('/^[ \t]*:{3,}[ \t]*\r?$/', $rest) === 1;
+        $this->shapeClosed = $stays && $rest !== null && preg_match('/^[ \t]*(:{3,})[ \t]*\r?$/', $rest, $run) === 1 && strlen($run[1]) >= $shape['run'];
         // A line that drops a mark or the body column may end its container; later lines keep their fence color.
         if (!$stays || $this->shapeClosed || $rest === null || strspn($rest, " \t") < $shape['indent']) {
             $this->textShape = null;
@@ -556,7 +549,7 @@ final class LineShape
      * The container marks of a line-block opener line: per quote mark, the column it stands at behind the marks and
      * item markers before it, and the column of the body behind the last mark.
      *
-     * @return array{quotes: array<int, int>, indent: int}|null
+     * @return array{quotes: array<int, int>, indent: int, run: int}|null
      */
     private static function textShape(string $line): ?array
     {
@@ -586,7 +579,9 @@ final class LineShape
         }
         $consumed = strlen(implode('', array_column($tokens, 0)));
 
-        return ['quotes' => $quotes, 'indent' => $width + strlen($prefix[0] ?? '') - $consumed];
+        preg_match('/:{3,}/', substr($line, strlen($prefix[0] ?? '')), $run);
+
+        return ['quotes' => $quotes, 'indent' => $width + strlen($prefix[0] ?? '') - $consumed, 'run' => strlen($run[0] ?? ':::')];
     }
 
     /**
@@ -628,7 +623,6 @@ final class LineShape
 
     private function trackComment(string $line): void
     {
-        $this->commentClosed = false;
         // A quote or list marker below paragraph text is a lazy line of it, which opens no comment (C2-B-024).
         if ($this->open && $this->entersContainer($line, false)) {
             return;
@@ -641,10 +635,10 @@ final class LineShape
         if ($this->comment === null) {
             // A bare unquoted run is the fence tracker's (opaque) comment.
             $this->comment = $bare && trim($match['marks']) === '' ? null : [$depth, strlen($match['run'])];
-        } elseif ($bare && preg_match('/^(?:[ \t]*>[ \t]?)*[ \t]*$/', $match['marks']) === 1 && $depth <= $this->comment[0] && strlen($match['run']) >= $this->comment[1]) {
-            // A closer may stand at any indent and drop enclosing quote marks, but add none (C2-B-109).
+        } elseif ($bare && preg_match('/^(?:[ \t]*>[ \t]?)*[ \t]*$/', $match['marks']) === 1 && str_contains($match['marks'], '>') && $depth <= $this->comment[0] && strlen($match['run']) >= $this->comment[1]) {
+            // A closer may stand at any indent and drop enclosing quote marks, but add none (C2-B-109). A bare
+            // unquoted run is left to the fence tracker, which opens a comment there; the guard then stays on.
             $this->comment = null;
-            $this->commentClosed = true;
         }
     }
 

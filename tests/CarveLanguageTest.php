@@ -164,6 +164,11 @@ final class CarveLanguageTest extends TestCase
         yield 'C2-B-081 definition-shaped text in a quote starts no line-block text' => ["> [ref]: /url\n> - ::: |\n>   ::: note\n>   b\n>   :::\n", '&gt;</span>   <span class="hl-comment">::: note</span>', true];
         yield 'C2-B-109 a comment in a sibling item hides its example' => ["- first\n- %%%\n  ::: |\n  ::: note\n  %%%\n", '<span class="hl-comment">  ::: note</span>', true];
         yield 'C2-B-109 a comment closer opens no second comment' => ["%%% hidden\nabc\n%%%\n\n%%%\n::: |\n::: note\n%%%\n", '<span class="hl-comment">::: note</span>', true];
+        yield 'C2-B-196 a quoted percent run in a line block leaves code detection alone' => ["::: |\n> %%%\n:::\n\n%%%\n```php\n%%%\n# heading\n", 'carve-code', false];
+        yield 'C2-B-108 a percent run in released code leaves code detection alone' => ["  ```carve\n%%% hidden\n  ```\n\n%%%\n```php\n%%%\n\n# heading\n", 'carve-code', false];
+        yield 'C2-B-081 definition-shaped text in a div starts no line-block text' => ["::: outer\n[ref]: /url\n- ::: |\n  ::: note\n  b\n  :::\n:::\n", '<span class="hl-comment">  ::: note</span>', true];
+        yield 'C2-B-196 a fence that ends with its quote leaves no unsure state' => ["> ```php\n> abc\n\n::: |\n::: note\n:::\n", "\n::: note\n", true];
+        yield 'C2-B-196 a shorter colon run in a longer line block is text' => [":::: |\n::: note\n:::\n::: next\n::::\n", "\n::: note\n", true];
         yield 'C2-B-196 line block closer stays a delimiter' => ["::: |\na\n:::\n", "\n<span class=\"hl-comment\">:::</span>", true];
         yield 'C2-B-196 lazy line in an item line block' => ["- first\n\n  ::: |\n  a\nb\n  :::\n\n::: note {.x}\n", 'hl-comment">::: note</span> <span class="hl-attribute">{.x}</span>', true];
         yield 'C2-B-196 backtick run in a line block opens no fence' => ["::: |\n```php\nx\n:::\n", 'carve-code', false];

@@ -72,7 +72,10 @@ final class FenceTracker
         $column = $rest === null ? 0 : strspn($rest, " \t");
         if ($rest === null || (trim($rest) !== '' && $column < $this->indent)) {
             // The quote or item ended. Reconsider this line outside the fence.
-            $this->released[$this->depth] = max($this->released[$this->depth] ?? 0, strlen((string)$this->fence));
+            // Only a dedent is a guess; a quote that ended surely ends its fence.
+            if ($rest !== null) {
+                $this->released[$this->depth] = max($this->released[$this->depth] ?? 0, strlen((string)$this->fence));
+            }
             $this->fence = null;
 
             return false;
