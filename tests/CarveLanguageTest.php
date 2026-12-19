@@ -202,6 +202,8 @@ final class CarveLanguageTest extends TestCase
         yield 'C2-B-123 a comment behind a task marker leaves the rest to the 0.2.2 scan' => ["- [x] %%%\n%%%\n%%%\n\n::: |\n::: note\n:::\n%%%\n", '<span class="hl-comment">::: note</span>', true];
         yield 'C2-B-232 a percent run in a payload the scan took for metadata leaves the rest to the 0.2.2 scan' => [":::\n\n---yaml\n%%% hidden\n---\n\n::: |\n::: note\n:::\n%%%\n:::\n", '<span class="hl-comment">::: note</span>', true];
         yield 'C2-B-162 a four-dash line in a line block keeps it listed' => ["::: |\n::: note\n----\n:::\n", "\n::: note\n", true];
+        yield 'C2-B-196 an inline span after a colon run in line-block text keeps its attribute' => ["::: |\n:::[x]{.y}\n:::\n", 'hl-attribute', true];
+        yield 'C2-B-196 attributes after a line-block text opener line keep their tokens' => ["::: |\n::: note {.x}\n:::\n\n[a]{.b}\n", '<span class="hl-attribute">{.b}</span>', true];
         yield 'C2-B-196 line block closer stays a delimiter' => ["::: |\na\n:::\n", "\n<span class=\"hl-comment\">:::</span>", true];
         yield 'C2-B-196 lazy line in an item line block' => ["- first\n\n  ::: |\n  a\nb\n  :::\n\n::: note {.x}\n", 'hl-comment">::: note</span> <span class="hl-attribute">{.x}</span>', true];
         yield 'C2-B-196 backtick run in a line block opens no fence' => ["::: |\n```php\nx\n:::\n", 'carve-code', false];

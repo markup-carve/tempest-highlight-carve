@@ -33,7 +33,7 @@ final readonly class CarveCodeFencePattern implements Pattern
     /**
      * A backtick in the info string makes the line text (C2-B-118).
      */
-    private const string OPENER = '`{3,}(?![^`\n]*`)';
+    private const string OPENER = LineShape::CODE_FENCE;
 
     public function getPattern(): string
     {

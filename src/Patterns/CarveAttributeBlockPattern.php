@@ -36,19 +36,25 @@ final readonly class CarveAttributeBlockPattern implements Pattern
         if ($found === [] || !str_contains($content, '|')) {
             return ['match' => $found];
         }
-        $text = LineShape::openerShapedText($content);
-        if ($text === []) {
+        $ranges = LineShape::textOpeners($content);
+        if ($ranges === []) {
             return ['match' => $found];
         }
+        $kept = [];
+        $starts = array_keys($ranges);
+        $next = 0;
+        $count = count($starts);
+        foreach ($found as $match) {
+            // Matches and ranges both run in document order.
+            while ($next < $count && $ranges[$starts[$next]] < $match[1]) {
+                $next++;
+            }
+            if ($next === $count || $match[1] < $starts[$next]) {
+                $kept[] = $match;
+            }
+        }
 
-        return [
-
-            'match' => array_values(array_filter($found, static function (array $match) use ($content, $text): bool {
-                $newline = $match[1] === 0 ? false : strrpos($content, "\n", $match[1] - strlen($content) - 1);
-
-                return !isset($text[$newline === false ? 0 : $newline + 1]);
-            })),
-        ];
+        return ['match' => $kept];
     }
 
     public function getTokenType(): TokenTypeEnum

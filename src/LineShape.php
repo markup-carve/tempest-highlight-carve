@@ -110,22 +110,26 @@ final class LineShape
     }
 
     /**
-     * The start offsets of opener-shaped lines that are line-block text (C2-B-196), which keep no attribute tokens.
+     * The byte ranges, start to end, of the fence and div opener lines whose head `openers()` drops as line-block
+     * text (C2-B-196); they keep no attribute tokens either.
      *
-     * @return array<int, true>
+     * @return array<int, int>
      */
-    public static function openerShapedText(string $content): array
+    public static function textOpeners(string $content): array
     {
-        $shaped = [];
-        foreach (self::scan($content)->text->offsets() as $offset => $true) {
-            $end = strpos($content, "\n", $offset);
-            $line = substr($content, $offset, $end === false ? null : $end - $offset);
-            if (preg_match('/^(?:> )*[ \t]*(?::{3,}|`{3,})/', $line) === 1) {
-                $shaped[$offset] = $true;
+        $bodyText = self::scan($content)->text->offsets();
+        if ($bodyText === []) {
+            return [];
+        }
+        preg_match_all('/^' . self::CONTAINER_PREFIX . '[ \t]*(?:' . self::CODE_FENCE . '|' . self::COLON_FENCE . ')[^\n]*$/m', $content, $candidates, PREG_OFFSET_CAPTURE);
+        $ranges = [];
+        foreach ($candidates[0] as [$text, $offset]) {
+            if (isset($bodyText[$offset])) {
+                $ranges[$offset] = $offset + strlen($text);
             }
         }
 
-        return $shaped;
+        return $ranges;
     }
 
     /**
@@ -160,6 +164,16 @@ final class LineShape
     /**
      * A colon run that opens or closes a div: a glued run needs a div name character (C2-B-119), so `:::[x]` is text.
      *
+     * @var string
+     */
+    /**
+     * A code fence run; a backtick in the info string makes the line text (C2-B-118).
+     *
+     * @var string
+     */
+    public const CODE_FENCE = '`{3,}(?![^`\n]*`)';
+
+    /**
      * @var string
      */
     public const COLON_FENCE = ':{3,}(?=[-0-9A-Za-z_ \t]|$)';
