@@ -86,6 +86,7 @@ final class LineShape
     {
         preg_match_all('/^' . self::CONTAINER_PREFIX . '(?<opener>[ \t]*' . $opener . '[^\n]*)$/m', $content, $candidates, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
         $states = self::states($content);
+        $bodyText = self::scan($content)->text->offsets();
         $openers = [];
         foreach ($candidates as $candidate) {
             [$text, $offset] = $candidate['opener'];
@@ -94,7 +95,11 @@ final class LineShape
             if ($state === null || $state['continues']) {
                 continue;
             }
-            // A line-block body line is text (C2-B-196); it keeps the fence color it always had, but no attributes.
+            // A line-block body line is text (C2-B-196); where the scan cannot be sure of the block, it keeps the
+            // fence color it always had, but no attributes.
+            if (isset($bodyText[$candidate[0][1]])) {
+                continue;
+            }
             $run = $state['opaque'] || $state['lineBlock'] ? null : self::openerAttributeStart($text);
             $openers[] = $run === null
                 ? ['head' => [$text, $offset], 'attributes' => null]
@@ -102,6 +107,29 @@ final class LineShape
         }
 
         return $openers;
+    }
+
+    /**
+     * The byte ranges, start to end, of the fence and div opener lines whose head `openers()` drops as line-block
+     * text (C2-B-196); they keep no attribute tokens either.
+     *
+     * @return array<int, int>
+     */
+    public static function textOpeners(string $content): array
+    {
+        $bodyText = self::scan($content)->text->offsets();
+        if ($bodyText === []) {
+            return [];
+        }
+        preg_match_all('/^' . self::CONTAINER_PREFIX . '[ \t]*(?:' . self::CODE_FENCE . '|' . self::COLON_FENCE . ')[^\n]*$/m', $content, $candidates, PREG_OFFSET_CAPTURE);
+        $ranges = [];
+        foreach ($candidates[0] as [$text, $offset]) {
+            if (isset($bodyText[$offset])) {
+                $ranges[$offset] = $offset + strlen($text);
+            }
+        }
+
+        return $ranges;
     }
 
     /**
@@ -138,6 +166,16 @@ final class LineShape
      *
      * @var string
      */
+    /**
+     * A code fence run; a backtick in the info string makes the line text (C2-B-118).
+     *
+     * @var string
+     */
+    public const CODE_FENCE = '`{3,}(?![^`\n]*`)';
+
+    /**
+     * @var string
+     */
     public const COLON_FENCE = ':{3,}(?=[-0-9A-Za-z_ \t]|$)';
 
     /**
@@ -171,6 +209,17 @@ final class LineShape
     private array $lines = [];
 
     private FenceTracker $fences;
+
+    private LineBlockText $text;
+
+    /**
+     * Whether the line being read stays in an open line block, and whether it opened one.
+     */
+    private bool $stays = false;
+
+    private bool $opened = false;
+
+    private ?string $above = null;
 
     private bool $open = false;
 
@@ -311,6 +360,7 @@ final class LineShape
     private function __construct(private readonly string $content)
     {
         $this->fences = new FenceTracker();
+        $this->text = new LineBlockText();
         $offset = 0;
         foreach (explode("\n", $content) as $row => $line) {
             $this->readLine($line, $row, $offset);
@@ -321,6 +371,8 @@ final class LineShape
     private function readLine(string $line, int $row, int $offset): void
     {
         if ($this->payload || $this->fences->consume($line, $offset)) {
+            $this->text->opaque($line, $this->payload);
+            $this->above = $line;
             $this->lines[$offset] = ['lazy' => false, 'lineBlock' => false, 'inDiv' => $this->divs > 0, 'belowId' => false, 'meta' => false, 'opaque' => true, 'continues' => false];
             $this->blankAbove = !$this->payload && trim($line) === '';
             $this->payload = $this->payload && preg_match('/^---[ \t]*\r?$/', $line) !== 1;
@@ -332,10 +384,17 @@ final class LineShape
             $this->headingPrefix = null;
             $this->payload = true;
             $this->open = $this->pendingId = $this->pendingAttributes = false;
+            $this->text->opaque($line, true);
+            $this->above = $line;
 
             return;
         }
+        $this->stays = $this->opened = false;
         $this->readBlock($line, $offset);
+        if ($this->opened || $this->text->active || $this->above === null || str_contains($line, '%%%') || str_starts_with($line, '---') || ($this->stays && str_contains($line, '```')) || $this->fences->released) {
+            $this->text->read($line, $offset, $this->stays, $this->opened, $this->fences->released, $this->above);
+        }
+        $this->above = $line;
     }
 
     private function readBlock(string $line, int $offset): void
@@ -427,6 +486,7 @@ final class LineShape
         }
         $block = $this->lineBlock;
         $role = self::lineBlockLine($line, $block['depth'], $block['indent'], $this->blankBody);
+        $this->stays = $role === 'stay';
         $this->blankBody = trim(self::insideQuotes($line, $block['depth']) ?? '') === '';
         if ($role !== 'stay') {
             $this->divs = max(0, $this->divs - $block['counted']);
@@ -449,6 +509,7 @@ final class LineShape
         if ($opener !== null) {
             $this->lineBlock = $opener + ['counted' => $counted];
             $this->blankBody = false;
+            $this->opened = true;
         }
     }
 

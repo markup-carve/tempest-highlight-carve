@@ -23,6 +23,11 @@ final class FenceTracker
      */
     public private(set) array $inert = [];
 
+    /**
+     * Whether the scan ever guessed where a code fence starts or ends: an item or indent held it, a dedent released it, or a closer at another column did not.
+     */
+    public private(set) bool $released = false;
+
     private ?string $fence = null;
 
     private int $depth = 0;
@@ -54,12 +59,21 @@ final class FenceTracker
         if ($rest === null || (trim($rest) !== '' && $column < $this->indent)) {
             // The quote or item ended. Reconsider this line outside the fence.
             $this->fence = null;
+            // A quote that ended surely ended the fence; a dedent is a guess.
+            $this->released = $this->released || $rest !== null;
 
             return false;
         }
         if ($column === $this->indent && preg_match('/^`{' . strlen((string)$this->fence) . ',}[ \t]*\r?$/', substr($rest, $column))) {
             $this->fence = null;
-        } elseif (!$this->injected && trim($rest) !== '') {
+        } elseif (trim($rest) !== '') {
+            // A closer at another column may still end the fence (C2-B-109); the scan keeps it as code.
+            $text = ltrim($rest, " \t");
+            $run = strspn($text, '`');
+            $this->released = $this->released || ($run >= strlen((string)$this->fence) && trim(substr($text, $run)) === '');
+            if ($this->injected) {
+                return true;
+            }
             $this->matches[] = [rtrim($rest, "\r"), $offset + strlen($line) - strlen($rest)];
         }
 
@@ -77,6 +91,8 @@ final class FenceTracker
             return;
         }
         [, $prefix, $this->fence, $info] = $match;
+        // Whether an item or an indent holds the fence is a guess; plain quote marks are not.
+        $this->released = $this->released || preg_match('/^(?:> )*$/', $prefix) !== 1;
         $this->depth = (int)preg_match_all('/(?<![^ \t])>/', $prefix);
         $this->indent = strlen((string)LineShape::insideQuotes($prefix, $this->depth));
         $this->injected = trim($prefix) === '' && preg_match(self::INJECTED, $info) === 1;
