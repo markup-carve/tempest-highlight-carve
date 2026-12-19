@@ -94,7 +94,10 @@ final class LineShape
             if ($state === null || $state['continues']) {
                 continue;
             }
-            // A line-block body line is text (C2-B-196); it keeps the fence color it always had, but no attributes.
+            // A line-block body line is text (C2-B-196); only its bare `:::` closer is a delimiter.
+            if ($state['lineBlock'] && preg_match('/^[ \t]*:{3,}[ \t]*\r?$/', $text) !== 1) {
+                continue;
+            }
             $run = $state['opaque'] || $state['lineBlock'] ? null : self::openerAttributeStart($text);
             $openers[] = $run === null
                 ? ['head' => [$text, $offset], 'attributes' => null]
