@@ -39,14 +39,14 @@ final class LineShape
      *
      * @var string
      */
-    public const CONTAINER_PREFIX = '(?>(?:[ \t]*+(?:>[ \t]++|' . self::ITEM_OPENER . '))*+)';
+    public const CONTAINER_PREFIX = '(?>(?:[ \t]*+(?:> [ \t]*+|' . self::ITEM_OPENER . '))*+)';
 
     /**
      * One item marker with the spaces behind it.
      *
      * @var string
      */
-    private const ITEM_OPENER = '(?:[-*](?:[ \t]+\[[ xX]\])?|\d{1,9}[.)]|\.|[A-Za-z][.)]|(?:(?=[ivxlcdm]{2})m{0,3}(?:cm|cd|d?c{0,3})(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3})|(?=[IVXLCDM]{2})M{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3}))[.)]|\[\^[^\]\n]+\]:)[ \t]++';
+    private const ITEM_OPENER = '(?![A-Z]\. (?! ))(?:[-*](?:[ \t]+\[[ xX]\])?|\d{1,9}[.)]|\.|[A-Za-z][.)]|(?:(?=[ivxlcdm]{2})m{0,3}(?:cm|cd|d?c{0,3})(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3})|(?=[IVXLCDM]{2})M{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3}))[.)]|\[\^[^\]\n]+\]:) [ \t]*+';
 
     /**
      * Code and div opener heads that leave an attribute slot at the end of the line (C2-B-119, C2-B-122, C2-B-254):
@@ -157,7 +157,7 @@ final class LineShape
         '/^[ \t]*\*{3,}[ \t]*$/',
         '/^[ \t]*\{\{[ \t][^}\n]*[ \t]\}\}[ \t]*$/',
         '/^[ \t]*(?:`{3,}(?![^`\n]*`)|' . self::COLON_FENCE . '|%{3,})/',
-        '/^[ \t]*\|/',
+        '/^[ \t]*\|.*\|[ \t]*\r?$/',
         '/^[ \t]*\*?\[(?!\^)[^\]\n]+\]:[ \t]/',
         '/^[ \t]*::[A-Za-z_][A-Za-z0-9_-]*\[[^\n]*\](?:\{[^}\n]*\})*[ \t]*$/',
         '/^\{\$[A-Za-z0-9_][^}\n]*\}(?:\{[^}\n]*\})*: \S/',
@@ -174,7 +174,16 @@ final class LineShape
 
     private bool $open = false;
 
-    private bool $inItem = false;
+    private ?int $itemColumn = null;
+
+    private int $itemDepth = 0;
+
+    private ?string $headingPrefix = null;
+
+    /**
+     * @var array<int, string>
+     */
+    private array $headingLines = [];
 
     private int $quotes = 0;
 
@@ -280,6 +289,16 @@ final class LineShape
         return self::scan($content)->lines;
     }
 
+    /**
+     * Heading and continuation text keyed by its byte offset, excluding container markers.
+     *
+     * @return array<int, string>
+     */
+    public static function headingLines(string $content): array
+    {
+        return self::scan($content)->headingLines;
+    }
+
     private static function scan(string $content): self
     {
         if (self::$cache === null || self::$cache->content !== $content) {
@@ -310,32 +329,95 @@ final class LineShape
         }
         if (self::opensMetadata($line, $row, $this->blankAbove, $this->pendingAttributes, $this->divs)) {
             $this->lines[$offset] = ['lazy' => false, 'lineBlock' => false, 'inDiv' => false, 'belowId' => false, 'meta' => true, 'opaque' => false, 'continues' => false];
+            $this->headingPrefix = null;
             $this->payload = true;
             $this->open = $this->pendingId = $this->pendingAttributes = false;
 
             return;
         }
-        preg_match('/^(?:[ \t]*>(?:[ \t]++|(?=\r?$)))*/', $line, $prefix);
+        $this->readBlock($line, $offset);
+    }
+
+    private function readBlock(string $line, int $offset): void
+    {
+        preg_match('/^(?:[ \t]*>(?: |(?=\r?$)))*/', $line, $prefix);
         $markers = $prefix[0] ?? '';
         $depth = substr_count($markers, '>');
         $body = substr($line, strlen($markers));
         $item = preg_match('/^[ \t]*' . self::ITEM_OPENER . '/', $body) === 1;
         $inside = $this->trackLineBlock($line);
-        if ($this->open && $this->inItem && $item && $depth === $this->quotes) {
+        if ($this->open && $item && $this->interruptsItem($body, $depth)) {
             $this->open = false;
         }
-        $continues = $this->open && ($depth > $this->quotes || $item);
+        $newQuote = $depth > $this->quotes || $this->outsideQuotedItem($line, $depth);
+        $continues = $this->open && ($newQuote || $item);
         $this->lines[$offset] = ['lazy' => $this->open, 'lineBlock' => $inside, 'inDiv' => $this->divs > 0, 'belowId' => $this->pendingId, 'meta' => false, 'opaque' => false, 'continues' => $continues];
         $this->blankAbove = trim($line) === '';
         if ($continues) {
             // A lazy prefix belongs to the paragraph. It cannot change the owning containers.
             return;
         }
+        if ($this->continuesHeading($line, $offset)) {
+            $this->lines[$offset]['lazy'] = true;
+            $this->lines[$offset]['continues'] = true;
+
+            return;
+        }
         $this->fences->open($line, $inside);
         if (!$inside) {
             $this->trackDiv($line, $body);
             $this->trackParagraph($body, $depth, $item);
+            if (!$this->open && preg_match('/^(' . self::CONTAINER_PREFIX . '[ \t]*)((?:#{1,6}|={1,6}) +(?![ \t]*$)[^\n]+)$/', $line, $heading)) {
+                $this->headingPrefix = (string)preg_replace('/[^> \t]/', ' ', $heading[1]);
+                $this->headingLines[$offset + strlen($heading[1])] = $heading[2];
+            }
         }
+    }
+
+    private function continuesHeading(string $line, int $offset): bool
+    {
+        $prefix = $this->headingPrefix;
+        if ($prefix === null) {
+            return false;
+        }
+        $this->headingPrefix = null;
+        if (!str_starts_with($line, $prefix) || preg_match('/^[ \t]+(\S.*)$/', substr($line, strlen($prefix)), $match) !== 1) {
+            return false;
+        }
+        $rest = $match[1];
+        if (preg_match('/^(?:`{3,}|:{3,}|%{3,}|\*{3,}[ \t]*\r?$|\|.*\|[ \t]*\r?$|%%[ \t]*#(?:end)?region\b)/', $rest)) {
+            return false;
+        }
+        if ($this->itemColumn !== null && preg_match('/^' . self::ITEM_OPENER . '/', $rest)) {
+            return false;
+        }
+        $this->headingPrefix = $prefix;
+        if (!str_starts_with($rest, '%%')) {
+            $this->headingLines[$offset + strlen($line) - strlen($rest)] = $rest;
+        }
+
+        return true;
+    }
+
+    private function interruptsItem(string $body, int $depth): bool
+    {
+        if ($this->itemColumn === null || $depth !== $this->itemDepth) {
+            return false;
+        }
+
+        // C2-B-015 permits siblings of every value but only value one for a nested ordered list.
+        return strspn($body, " \t") <= $this->itemColumn
+            || preg_match('/^[ \t]*(?:[-*.]|(?:0*1|[aAiI])[.)]) /', $body) === 1;
+    }
+
+    private function outsideQuotedItem(string $line, int $depth): bool
+    {
+        if ($this->itemColumn === null || $depth <= $this->itemDepth) {
+            return false;
+        }
+        $rest = self::insideQuotes($line, $this->itemDepth);
+
+        return $rest !== null && strspn($rest, " \t") <= $this->itemColumn;
     }
 
     private function trackLineBlock(string $line): bool
@@ -380,13 +462,19 @@ final class LineShape
         $attributeLine = !$this->open && preg_match('/^[ \t]*(?:' . self::ATTRIBUTE_BLOCK . ')+[ \t]*$/', $body) === 1;
         $this->pendingId = $attributeLine && ($this->pendingId || self::holdsId($body));
         $this->pendingAttributes = $attributeLine && $depth === 0;
-        if (trim($body) === '' || preg_match('/^[ \t]*(?:`{3,}(?![^`\n]*`)|' . self::COLON_FENCE . '|%{3,}|\*{3,}[ \t]*$|\|)/', $body) === 1) {
+        if (trim($body) === '' || preg_match('/^[ \t]*(?:`{3,}(?![^`\n]*`)|' . self::COLON_FENCE . '|%{3,}|\*{3,}[ \t]*$|\|.*\|[ \t]*\r?$)/', $body) === 1) {
             $this->open = false;
         } elseif (!$this->open) {
             $text = $item ? (string)preg_replace('/^' . self::CONTAINER_PREFIX . '/', '', $body) : $body;
             $this->open = !self::closedBlock($text);
-            $this->inItem = $item;
             $this->quotes = $depth;
+            if ($item) {
+                $this->itemColumn = strspn($body, " \t");
+                $this->itemDepth = $depth;
+                $this->quotes += substr_count(substr($body, 0, strlen($body) - strlen($text)), '>');
+            } elseif ($depth < $this->itemDepth || ($depth === $this->itemDepth && strspn($body, " \t") <= $this->itemColumn)) {
+                $this->itemColumn = null;
+            }
         }
     }
 

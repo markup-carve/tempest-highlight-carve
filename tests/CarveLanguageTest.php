@@ -36,6 +36,17 @@ final class CarveLanguageTest extends TestCase
         yield 'lazy heading keeps paragraph open' => ["text\n> # H\n> ::embed[x]", 'hl-keyword', false];
         yield 'sibling item heading' => ["- a\n- # H", 'hl-keyword"># H</span>', true];
         yield 'nested quote item leaf' => ["> - a\n>   - ::embed[x]", 'hl-keyword">::embed[</span>', true];
+        yield 'second paragraph retains item' => ["- one\n\n  more\n- ```php\n  body\n  ```", 'carve-code">  body</span>', true];
+        yield 'quote opened behind item' => ["- > text\n  > ```php\n  > QQ\n  > ```", 'carve-code">QQ</span>', true];
+        yield 'heading continuation before quote' => ["# A\n  continuation\n> ```php\n> QQ", 'carve-code">QQ</span>', true];
+        yield 'nested letter above one' => ["- parent\n  b. ::embed[x]", 'hl-keyword', false];
+        yield 'nested number above one' => ["- parent\n  2. # H", 'hl-keyword', false];
+        yield 'nested value one' => ["- parent\n  1. # H", 'hl-keyword', true];
+        yield 'initial before heading' => ['J. # H', 'hl-keyword', false];
+        yield 'initial before leaf' => ['J. ::embed[x]', 'hl-keyword', false];
+        yield 'quote with tab' => [">\t# H", 'hl-keyword', false];
+        yield 'leaf in metadata' => ["---yaml\na. ::embed[x]\n---", 'hl-keyword', false];
+        yield 'incomplete pipe row' => ["text\n| not a row\n# H", 'hl-keyword', false];
         yield 'U-001 lazy heading' => ["text\n# Heading\n", 'hl-keyword', false];
         yield 'U-014 removed plus attachment' => ["- first\n+\n> note\n", 'hl-property">+</span>', false];
         yield 'U-031 one-line attribute' => ["{.note}\nParagraph.\n", 'hl-attribute', true];

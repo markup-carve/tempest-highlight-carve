@@ -64,6 +64,7 @@ final readonly class CarveLeafExtensionPattern implements Pattern
             if (
                 $close === null
                 || preg_match('/^(?:' . LineShape::ATTRIBUTE_BLOCK . '|\\{\\})*[ \\t]*$/', substr($candidate['rest'][0], $close + 1)) !== 1
+                || $states[$start]['opaque']
                 || $states[$start]['lazy']
                 || $states[$start]['lineBlock']
             ) {
