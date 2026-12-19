@@ -110,6 +110,25 @@ final class LineShape
     }
 
     /**
+     * The start offsets of opener-shaped lines that are line-block text (C2-B-196), which keep no attribute tokens.
+     *
+     * @return array<int, true>
+     */
+    public static function openerShapedText(string $content): array
+    {
+        $shaped = [];
+        foreach (self::scan($content)->text->offsets() as $offset => $true) {
+            $end = strpos($content, "\n", $offset);
+            $line = substr($content, $offset, $end === false ? null : $end - $offset);
+            if (preg_match('/^(?:> )*[ \t]*(?::{3,}|`{3,})/', $line) === 1) {
+                $shaped[$offset] = $true;
+            }
+        }
+
+        return $shaped;
+    }
+
+    /**
      * The offset in `$rest`, the text after an opening `[`, of the `]` that closes it: brackets nest, a backslash
      * escapes one, and a code span hides them (C2-B-238).
      */

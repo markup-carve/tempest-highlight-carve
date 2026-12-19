@@ -56,6 +56,10 @@ final class LineBlockText
     {
         if ($metadata) {
             $this->block = $this->pending = null;
+            // A payload the scan wrongly took for metadata may hide a comment opener.
+            if (str_contains($line, '%%%')) {
+                $this->stop();
+            }
         } elseif ($this->block !== null && self::colonRun($line, $this->block[0]) !== null) {
             // The block may end inside a comment run the scan still reads as open.
             $this->stop();
@@ -96,8 +100,8 @@ final class LineBlockText
         if ($above === null && str_starts_with($line, "\xEF\xBB\xBF")) {
             return true;
         }
-        // Only a bare run at column zero is a comment the fence tracker reads; a marker of any container may hold one.
-        if (str_contains($line, '%%%') && preg_match('/^[ \t>:*+\-.)0-9A-Za-z]*%{3,}/', $line) === 1 && preg_match('/^%{3,}[ \t]*\r?$/', $line) !== 1) {
+        // Only a bare run at column zero is a comment the fence tracker reads; any marker may hold one, a code span not.
+        if (str_contains($line, '%%%') && preg_match('/^[^`]*?%{3,}/', $line) === 1 && preg_match('/^%{3,}[ \t]*\r?$/', $line) !== 1) {
             return true;
         }
 
@@ -177,7 +181,7 @@ final class LineBlockText
         if (!$stays || $rest === null) {
             $this->shadow = $stays ? $run : null;
             $this->end();
-        } elseif (preg_match('/^[ \t]*(?:`{3,}|-{3,})[ \t]*\r?$/', $rest) === 1) {
+        } elseif (preg_match('/^[ \t]*(?:`{3,}|---)[ \t]*\r?$/', $rest) === 1) {
             $this->pending = null;
         } elseif (trim($rest) !== '' && $this->pending !== null) {
             $this->pending[$offset] = true;
