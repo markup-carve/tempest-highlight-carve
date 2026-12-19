@@ -48,7 +48,7 @@ final class LineShape
      *
      * @var string
      */
-    private const ITEM_OPENER = '(?:[-*](?:[ \t]+\[[ xX]\])?|\d+[.)]|\.|[A-Za-z][.)]|(?:[ivxlcdm]+|[IVXLCDM]+)[.)]|\[\^[^\]\n]+\]:)[ \t]++';
+    private const ITEM_OPENER = '(?:[-*](?:[ \t]+\[[ xX]\])?|\d{1,9}[.)]|\.|[A-Za-z][.)]|(?:(?=[ivxlcdm]{2})m{0,3}(?:cm|cd|d?c{0,3})(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3})|(?=[IVXLCDM]{2})M{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3}))[.)]|\[\^[^\]\n]+\]:)[ \t]++';
 
     /**
      * Code and div opener heads that leave an attribute slot at the end of the line (C2-B-119, C2-B-122, C2-B-254):

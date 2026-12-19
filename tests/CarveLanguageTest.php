@@ -98,6 +98,7 @@ final class CarveLanguageTest extends TestCase
         yield 'C2-B-238 leaf line after a quoted item fence' => [">   - ```php\n>     b\n>     ```\n> ::a[x]\n", 'hl-keyword">::a[</span>', true];
         yield 'C2-B-196 a dedented fence ends an item line block' => ["- first\n\n  ::: |\n  >>\n```php\nx\n  :::\n", 'carve-code">x</span>', true];
         yield 'C2-B-196 a dedented colon run opens a div' => ["- first\n\n  ::: |\n  a\n::: note {.x}\n", 'hl-attribute">{.x}</span>', true];
+        yield 'C2-B-036 a word with a dot is no roman marker' => [">   civil. # title\n> ::a[x]\n", 'hl-keyword">::a[', false];
         yield 'C2-B-118 inline code line is no fence' => ["```foo``` bar\n\n::: note {.x}\n", 'hl-comment">```foo', false];
         yield 'C2-B-254 opener shape inside a code body' => ["````\n```php {.x}\n````\n", 'hl-attribute', false];
     }

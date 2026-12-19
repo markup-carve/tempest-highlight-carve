@@ -41,7 +41,7 @@ use Tempest\Highlight\Tokens\TokenType;
   $a', output: null)]
 final readonly class CarveCodeBodyPattern implements Pattern
 {
-    private const string OPENER = '/^(?<prefix>(?:[ \t]*(?:>|[-*](?:[ \t]+\[[ xX]\])?|\d+[.)]|\.|[A-Za-z][.)]|(?:[ivxlcdm]+|[IVXLCDM]+)[.)]|\[\^[^\]\n]+\]:)(?=[ \t]))*[ \t]*)(?<fence>`{3,})(?<info>[^\n]*)$/';
+    private const string OPENER = '/^(?<prefix>(?:[ \t]*(?:>|[-*](?:[ \t]+\[[ xX]\])?|\d{1,9}[.)]|\.|[A-Za-z][.)]|(?:(?=[ivxlcdm]{2})m{0,3}(?:cm|cd|d?c{0,3})(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3})|(?=[IVXLCDM]{2})M{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3}))[.)]|\[\^[^\]\n]+\]:)(?=[ \t]))*[ \t]*)(?<fence>`{3,})(?<info>[^\n]*)$/';
 
     /**
      * Info strings whose body `DelimitedFenceInjection` highlights instead.
