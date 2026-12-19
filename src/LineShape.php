@@ -189,6 +189,8 @@ final class LineShape
      */
     private ?array $textShape = null;
 
+    private bool $shapeClosed = false;
+
     private FenceTracker $fences;
 
     private bool $open = false;
@@ -464,6 +466,12 @@ final class LineShape
     {
         $shape = $this->textShape;
         if ($shape === null) {
+            // The scan may miss a closer the marks show; a new opener after it starts a new block.
+            if ($stays && $this->shapeClosed && self::lineBlockOpener($line) !== null) {
+                $this->textShape = self::textShape($line);
+                $this->shapeClosed = false;
+            }
+
             return;
         }
         $rest = $line;
@@ -475,9 +483,14 @@ final class LineShape
             }
             $rest = substr($rest, strlen($quote[0]));
         }
-        if (!$stays || ($rest !== null && preg_match('/^[ \t]*:{3,}[ \t]*\r?$/', $rest) === 1)) {
+        if ($rest !== null && trim($rest) === '') {
+            return;
+        }
+        $this->shapeClosed = $stays && $rest !== null && preg_match('/^[ \t]*:{3,}[ \t]*\r?$/', $rest) === 1;
+        // A line that drops a mark or the body column may end its container; later lines keep their fence color.
+        if (!$stays || $this->shapeClosed || $rest === null || strspn($rest, " \t") < $shape['indent']) {
             $this->textShape = null;
-        } elseif ($rest !== null && trim($rest) !== '' && strspn($rest, " \t") >= $shape['indent']) {
+        } else {
             $this->lineBlockText[$offset] = true;
         }
     }
@@ -519,6 +532,7 @@ final class LineShape
         $opener = self::lineBlockOpener($line);
         if ($opener !== null) {
             $this->textShape = self::textShape($line);
+            $this->shapeClosed = false;
             $this->lineBlock = $opener + ['counted' => $counted];
             $this->blankBody = false;
         }
