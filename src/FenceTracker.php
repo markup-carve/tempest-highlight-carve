@@ -24,7 +24,7 @@ final class FenceTracker
     public private(set) array $inert = [];
 
     /**
-     * Whether the scan ever guessed where a code fence ends: a dedent released it, or a closer at another column did not.
+     * Whether the scan ever guessed where a code fence starts or ends: an item or indent held it, a dedent released it, or a closer at another column did not.
      */
     public private(set) bool $released = false;
 
@@ -66,9 +66,12 @@ final class FenceTracker
         }
         if ($column === $this->indent && preg_match('/^`{' . strlen((string)$this->fence) . ',}[ \t]*\r?$/', substr($rest, $column))) {
             $this->fence = null;
-        } elseif (!$this->injected && trim($rest) !== '') {
+        } elseif (trim($rest) !== '') {
             // A closer at another column may still end the fence (C2-B-109); the scan keeps it as code.
             $this->released = $this->released || preg_match('/^`{' . strlen((string)$this->fence) . ',}[ \t]*\r?$/', ltrim($rest, " \t")) === 1;
+            if ($this->injected) {
+                return true;
+            }
             $this->matches[] = [rtrim($rest, "\r"), $offset + strlen($line) - strlen($rest)];
         }
 
@@ -86,6 +89,8 @@ final class FenceTracker
             return;
         }
         [, $prefix, $this->fence, $info] = $match;
+        // Whether an item or an indent holds the fence is a guess; plain quote marks are not.
+        $this->released = $this->released || preg_match('/^(?:> )*$/', $prefix) !== 1;
         $this->depth = (int)preg_match_all('/(?<![^ \t])>/', $prefix);
         $this->indent = strlen((string)LineShape::insideQuotes($prefix, $this->depth));
         $this->injected = trim($prefix) === '' && preg_match(self::INJECTED, $info) === 1;
