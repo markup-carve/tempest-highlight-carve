@@ -207,8 +207,8 @@ final class LineShape
     private bool $bodyAbove = false;
 
     /**
-     * Whether the line above was definition- or snippet-shaped text behind container marks or in a div, which is a
-     * paragraph there (C2-B-081) though the scan reads it as a closed block.
+     * Whether the line above was definition-, footnote- or snippet-shaped text behind container marks or in a div,
+     * which is a paragraph there (C2-B-081) though the scan reads it as a closed block.
      */
     private bool $definitionAbove = false;
 
@@ -364,7 +364,7 @@ final class LineShape
     {
         $this->openAbove = $this->bodyAbove || ($this->open && $this->entersContainer($line, true)) || $this->definitionAbove;
         $marks = $this->divs > 0 ? '*' : '+';
-        $definition = '(?:\*?\[(?!\^)[^\]\n]+\]:[ \t]|\{\$[A-Za-z0-9_][^}\n]*\}(?:\{[^}\n]*\})*: \S)';
+        $definition = '(?:\*?\[[^\]\n]+\]:[ \t]|\{\$[A-Za-z0-9_][^}\n]*\}(?:\{[^}\n]*\})*: \S)';
         $this->definitionAbove = preg_match('/^(?:[ \t]*>[ \t]?|' . self::ITEM_OPENER . ')' . $marks . '[ \t]*' . $definition . '/', $line) === 1;
         $this->bodyAbove = false;
         if ($this->payload || $this->fences->consume($line, $offset)) {
@@ -635,7 +635,8 @@ final class LineShape
         $bare = trim($match['text']) === '';
         // In a line block, a run behind marks the block does not have is text (C2-B-196).
         $block = $this->lineBlock;
-        if ($block !== null && ($depth > $block['depth'] || preg_match('/' . self::ITEM_OPENER . '/', $match['marks']) === 1)) {
+        $extra = $block !== null && ($depth > $block['depth'] || preg_match('/' . self::ITEM_OPENER . '/', $match['marks']) === 1);
+        if ($extra && self::lineBlockLine($line, $block['depth'], $block['indent'], $this->blankBody) === 'stay') {
             return;
         }
         if ($this->comment === null) {

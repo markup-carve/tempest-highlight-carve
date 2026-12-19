@@ -172,6 +172,8 @@ final class CarveLanguageTest extends TestCase
         yield 'C2-B-196 a quoted percent run in a line block opens no comment' => ["::: |\n> %%%\n:::\n\n> %%%\n> ::: |\n> ::: note\n> %%%\n", '&gt;</span> ::: note', false];
         yield 'C2-B-081 snippet-shaped text in a quote starts no line-block text' => ["> {\$v}: text\n> - ::: |\n>   ::: note\n>   b\n>   :::\n", '&gt;</span>   <span class="hl-comment">::: note', true];
         yield 'C2-B-196 a dedented closer in a quote leaves no unsure state' => [">   ```php\n>   x\n> ```\n\n::: |\n::: note\n:::\n", "\n::: note\n", true];
+        yield 'C2-B-109 a comment in a sibling item after a line block hides its example' => ["- ::: |\n  a\n\n- %%%\n  ::: |\n  ::: note\n  %%%\n", '<span class="hl-comment">  ::: note</span>', true];
+        yield 'C2-B-081 footnote-shaped text in a quote starts no line-block text' => ["> [^n]: # heading\n> - ::: |\n>   ::: note\n>   b\n>   :::\n", '&gt;</span>   <span class="hl-comment">::: note', true];
         yield 'C2-B-196 line block closer stays a delimiter' => ["::: |\na\n:::\n", "\n<span class=\"hl-comment\">:::</span>", true];
         yield 'C2-B-196 lazy line in an item line block' => ["- first\n\n  ::: |\n  a\nb\n  :::\n\n::: note {.x}\n", 'hl-comment">::: note</span> <span class="hl-attribute">{.x}</span>', true];
         yield 'C2-B-196 backtick run in a line block opens no fence' => ["::: |\n```php\nx\n:::\n", 'carve-code', false];
