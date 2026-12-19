@@ -24,14 +24,14 @@ final class LineShape
      *
      * @var string
      */
-    public const ATTRIBUTE_PART = '(?:#[A-Za-z0-9_-]+|(?i:id)=(?:"(?:\\\\.|[^"\\\\\\n])*"|\'(?:\\\\.|[^\'\\\\\\n])*\'|[^\\s}]+)|(?i:id)(?=[\\s}])|' . self::NON_ID_PART . ')';
+    public const ATTRIBUTE_PART = '(?:#[A-Za-z0-9_-]+|(?i:id)=(?:"(?:\\\\.|[^"\\\\\\n])*"|\'(?:\\\\.|[^\'\\\\\\n])*\'|[^\\s"\'\\\\|}]+)|(?i:id)(?=[\\s}])|' . self::NON_ID_PART . ')';
 
     /**
      * A whole attribute block (C2-I-028).
      *
      * @var string
      */
-    public const ATTRIBUTE_BLOCK = '\\{[ \\t]*' . self::ATTRIBUTE_PART . '(?:[ \\t]+' . self::ATTRIBUTE_PART . ')*[ \\t]*\\}';
+    public const ATTRIBUTE_BLOCK = '\\{ *' . self::ATTRIBUTE_PART . '(?: +' . self::ATTRIBUTE_PART . ')* *\\}';
 
     /**
      * Code and div opener heads that leave an attribute slot at the end of the line (C2-B-119, C2-B-122, C2-B-254):
@@ -40,7 +40,7 @@ final class LineShape
      * @var array<int, string>
      */
     private const OPENER_HEADS = [
-        '`{3,}(?![^`\n]*`) ?(?:(?:(?![=`])[^\s"\[{]+(?: +"(?:\\\\.|[^"\\\\\n])*")?|"(?:\\\\.|[^"\\\\\n])*")(?: +\[[^\]\n]*\])? *|\[[^\]\n]*\] *)?',
+        '`{3,}(?![^`\n]*`) ?(?:(?:[-#+.\/0-9A-Za-z_]+(?: +"(?:\\\\.|[^"\\\\\n])*")?|"(?:\\\\.|[^"\\\\\n])*")(?: +\[[^\]\n]*\])? *|\[[^\]\n]*\] *)?',
         ':{3,}(?: *[-0-9A-Za-z_]+(?: +"(?:\\\\.|[^"\\\\\n])*")?(?: +\[[^\]\n]*\])?|(?= )(?: +"(?:\\\\.|[^"\\\\\n])*")?(?: +\[[^\]\n]*\])?) *',
     ];
 
@@ -221,7 +221,9 @@ final class LineShape
                 $pendingAttributes = $attributeLine && $depth === 0 && !$isItem;
             }
             $blankAbove = trim($line) === '';
-            if (preg_match('/^[ \t]*(`{3,}|%{3,})/', $body, $opener) === 1) {
+            // A fence may stand behind item markers; a backtick in its info string makes the line text (C2-B-118).
+            $item = (string)preg_replace('/^(?:[ \t]*(?:[-*+]|\d+[.)]|:|\[\^[^\]\n]+\]:)[ \t]+)*/', '', $body);
+            if (preg_match('/^[ \t]*(`{3,}(?![^`\n]*`)|%{3,})/', $item, $opener) === 1) {
                 $fence = $opener[1];
             }
             if (preg_match('/^[ \t]*%%(?!%)/', $body) === 1) {

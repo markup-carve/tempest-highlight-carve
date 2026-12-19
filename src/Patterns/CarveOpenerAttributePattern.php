@@ -49,6 +49,13 @@ use Tempest\Highlight\Tokens\TokenTypeEnum;
 #[PatternTest(input: ':::' . "\t" . 'note' . "\t" . '{.x}', output: null)]
 #[PatternTest(input: '```' . "\n" . '```php {.x}' . "\n" . '```', output: null)]
 #[PatternTest(input: '```foo``` {.x}', output: null)]
+#[PatternTest(input: '```js} {.x}', output: null)]
+#[PatternTest(input: '```c# {.x}', output: '{.x}')]
+#[PatternTest(input: '```a/b.c {.x}', output: '{.x}')]
+#[PatternTest(input: '::: note {.x}{id="oops}', output: null)]
+#[PatternTest(input: '::: note {.a' . "\t" . '.b}', output: null)]
+#[PatternTest(input: '- ```php' . "\n" . '  body' . "\n" . '  ```' . "\n\n" . '::: note {.x}', output: '{.x}')]
+#[PatternTest(input: '```foo```' . "\n\n" . '::: note {.x}', output: '{.x}')]
 #[PatternTest(input: '%%%' . "\n" . '::: note {.x}' . "\n" . '%%%', output: null)]
 final readonly class CarveOpenerAttributePattern implements Pattern
 {
