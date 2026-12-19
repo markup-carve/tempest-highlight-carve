@@ -469,20 +469,13 @@ final class LineShape
             // The scan may miss a closer the marks show; a new opener after it starts a new block.
             if ($stays && $this->shapeClosed && self::lineBlockOpener($line) !== null) {
                 $this->textShape = self::textShape($line);
-                $this->shapeClosed = false;
             }
+            // Below other text the opener shape is a lazy paragraph line.
+            $this->shapeClosed = $this->shapeClosed && preg_match('/^[ \t>]*\r?$/', $line) === 1;
 
             return;
         }
-        $rest = $line;
-        foreach ($shape['quotes'] as $column) {
-            if (strspn($rest, " \t") < $column || preg_match('/^[ \t]*>(?: |(?=\r?$))/', $rest, $quote) !== 1) {
-                $rest = null;
-
-                break;
-            }
-            $rest = substr($rest, strlen($quote[0]));
-        }
+        $rest = self::insideShape($line, $shape['quotes']);
         if ($rest !== null && trim($rest) === '') {
             return;
         }
@@ -496,14 +489,39 @@ final class LineShape
     }
 
     /**
+     * `$line` behind the quote marks of a line-block opener, each at least at its column, or null where one is
+     * missing. A tab moves to the next tab stop, which a byte count cannot follow, so it counts as missing.
+     *
+     * @param string $line
+     * @param array<int, int> $quotes
+     */
+    private static function insideShape(string $line, array $quotes): ?string
+    {
+        if (preg_match('/^[ \t>]*\t/', $line) === 1) {
+            return null;
+        }
+        foreach ($quotes as $column) {
+            if (strspn($line, " \t") < $column || preg_match('/^[ \t]*>(?: |(?=\r?$))/', $line, $quote) !== 1) {
+                return null;
+            }
+            $line = substr($line, strlen($quote[0]));
+        }
+
+        return $line;
+    }
+
+    /**
      * The container marks of a line-block opener line: per quote mark, the column it stands at behind the marks and
      * item markers before it, and the column of the body behind the last mark.
      *
-     * @return array{quotes: array<int, int>, indent: int}
+     * @return array{quotes: array<int, int>, indent: int}|null
      */
-    private static function textShape(string $line): array
+    private static function textShape(string $line): ?array
     {
         preg_match('/^' . self::CONTAINER_PREFIX . '[ \t]*/', $line, $prefix);
+        if (str_contains($prefix[0] ?? '', "\t")) {
+            return null;
+        }
         preg_match_all('/\G(?:(?<quote>[ \t]*>[ \t]?)|[ \t]*+' . self::ITEM_OPENER . ')/', $prefix[0] ?? '', $tokens, PREG_SET_ORDER);
         $quotes = [];
         $width = 0;
@@ -531,7 +549,8 @@ final class LineShape
         }
         $opener = self::lineBlockOpener($line);
         if ($opener !== null) {
-            $this->textShape = self::textShape($line);
+            // An opener on a line that left a code fence by its indent alone may still be code.
+            $this->textShape = $this->fences->released ? null : self::textShape($line);
             $this->shapeClosed = false;
             $this->lineBlock = $opener + ['counted' => $counted];
             $this->blankBody = false;

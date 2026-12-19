@@ -23,6 +23,11 @@ final class FenceTracker
      */
     public private(set) array $inert = [];
 
+    /**
+     * Whether the last line consumed released a code fence by its indent, a guess the scan cannot confirm.
+     */
+    public private(set) bool $released = false;
+
     private ?string $fence = null;
 
     private int $depth = 0;
@@ -35,6 +40,7 @@ final class FenceTracker
 
     public function consume(string $line, int $offset): bool
     {
+        $this->released = false;
         if ($this->comment !== null) {
             if (preg_match(self::COMMENT_FENCE, $line, $match) && strlen($match[1]) >= strlen($this->comment)) {
                 $this->comment = null;
@@ -54,6 +60,7 @@ final class FenceTracker
         if ($rest === null || (trim($rest) !== '' && $column < $this->indent)) {
             // The quote or item ended. Reconsider this line outside the fence.
             $this->fence = null;
+            $this->released = true;
 
             return false;
         }

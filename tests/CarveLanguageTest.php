@@ -133,6 +133,9 @@ final class CarveLanguageTest extends TestCase
         yield 'C2-B-196 a thematic break ends the item before a line block' => ["- a\n\n***\n\n  ::: |\n  a\n- ```php\n  body\n  ```\n  :::\n", 'carve-code', false];
         yield 'C2-B-196 a sibling item ends line-block text before its continuation' => ["- ::: |\n  a\n- second\n\n  ::: note\n  b\n  :::\n", '<span class="hl-comment">  ::: note</span>', true];
         yield 'C2-B-196 a second quoted item line block after a closer' => ["- > ::: |\n  > ::: one\n  > :::\n  > ::: |\n  > ::: two\n  > :::\n", 'hl-comment">::: two', false];
+        yield 'C2-B-196 a line-block example in an indented code fence starts no text' => ["  ```carve\n::: |\n  ```\n::: note\n:::\n", '<span class="hl-comment">::: note</span>', true];
+        yield 'C2-B-196 an opener shape below text after a closer is a lazy line' => ["- > ::: |\n  > :::\n  > text\n  > - ::: |\n  >   ::: note\n  >   :::\n", 'hl-comment">::: note', true];
+        yield 'C2-B-196 a tab before the item marker keeps the opener color' => ["\t- ::: |\n   ::: note\n   :::\n", 'hl-comment">   ::: note', true];
         yield 'C2-B-196 line block closer stays a delimiter' => ["::: |\na\n:::\n", "\n<span class=\"hl-comment\">:::</span>", true];
         yield 'C2-B-196 lazy line in an item line block' => ["- first\n\n  ::: |\n  a\nb\n  :::\n\n::: note {.x}\n", 'hl-comment">::: note</span> <span class="hl-attribute">{.x}</span>', true];
         yield 'C2-B-196 backtick run in a line block opens no fence' => ["::: |\n```php\nx\n:::\n", 'carve-code', false];
