@@ -151,12 +151,14 @@ final class LineBlockText
      */
     public function offsets(): array
     {
-        return $this->offsets + ($this->pending ?? []);
+        return $this->pending === null || $this->pending === [] ? $this->offsets : $this->offsets + $this->pending;
     }
 
     private function end(): void
     {
-        $this->offsets += $this->pending ?? [];
+        foreach ($this->pending ?? [] as $offset => $true) {
+            $this->offsets[$offset] = $true;
+        }
         $this->block = $this->pending = null;
     }
 
