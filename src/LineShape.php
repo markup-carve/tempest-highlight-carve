@@ -86,6 +86,7 @@ final class LineShape
     {
         preg_match_all('/^' . self::CONTAINER_PREFIX . '(?<opener>[ \t]*' . $opener . '[^\n]*)$/m', $content, $candidates, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
         $states = self::states($content);
+        $bodyText = self::scan($content)->lineBlockText;
         $openers = [];
         foreach ($candidates as $candidate) {
             [$text, $offset] = $candidate['opener'];
@@ -95,7 +96,7 @@ final class LineShape
                 continue;
             }
             // A line-block body line is text (C2-B-196); only its closer is a delimiter.
-            if (isset(self::scan($content)->lineBlockText[$candidate[0][1]])) {
+            if (isset($bodyText[$candidate[0][1]])) {
                 continue;
             }
             $run = $state['opaque'] || $state['lineBlock'] ? null : self::openerAttributeStart($text);
@@ -200,7 +201,7 @@ final class LineShape
     private ?array $comment = null;
 
     /**
-     * Whether the line above was paragraph or line-block text, below which an opener shape can be a lazy line.
+     * Whether a paragraph was open above this line, below which an opener shape can be a lazy line.
      */
     private bool $openAbove = false;
 
@@ -211,6 +212,15 @@ final class LineShape
      * which is a paragraph there (C2-B-081) though the scan reads it as a closed block.
      */
     private bool $definitionAbove = false;
+
+    private bool $paragraphAbove = false;
+
+    /**
+     * Whether the line above was line-block or definition-shaped text, below which any opener shape can be lazy.
+     */
+    private bool $textAbove = false;
+
+    private bool $abbreviation = false;
 
     private FenceTracker $fences;
 
@@ -362,10 +372,10 @@ final class LineShape
 
     private function readLine(string $line, int $row, int $offset): void
     {
-        $this->openAbove = $this->bodyAbove || ($this->open && $this->entersContainer($line, true)) || $this->definitionAbove;
-        $marks = $this->divs > 0 ? '*' : '+';
-        $definition = '(?:\*?\[[^\]\n]+\]:[ \t]|\{\$[A-Za-z0-9_][^}\n]*\}(?:\{[^}\n]*\})*: \S)';
-        $this->definitionAbove = preg_match('/^(?:[ \t]*>[ \t]?|' . self::ITEM_OPENER . ')' . $marks . '[ \t]*' . $definition . '/', $line) === 1;
+        $this->openAbove = $this->open;
+        $this->paragraphAbove = $this->open || $this->definitionAbove;
+        $this->textAbove = $this->bodyAbove || $this->definitionAbove;
+        $this->definitionAbove = ($this->definitionAbove || str_contains($line, ']:') || str_contains($line, '}:')) && $this->definitionText($line);
         $this->bodyAbove = false;
         if ($this->payload || $this->fences->consume($line, $offset)) {
             $this->lines[$offset] = ['lazy' => false, 'lineBlock' => false, 'inDiv' => $this->divs > 0, 'belowId' => false, 'meta' => false, 'opaque' => true, 'continues' => false];
@@ -382,7 +392,9 @@ final class LineShape
 
             return;
         }
-        $this->trackComment($line);
+        if (str_contains($line, '%%%')) {
+            $this->trackComment($line);
+        }
         $this->readBlock($line, $offset);
     }
 
@@ -604,6 +616,32 @@ final class LineShape
     }
 
     /**
+     * Whether `$line` is definition-shaped paragraph text: behind container marks, indented or in a div, where no
+     * definition opens (C2-B-081), or an abbreviation definition and its indented continuation (C2-B-084).
+     */
+    private function definitionText(string $line): bool
+    {
+        if ($this->definitionAbove && trim($line) !== '' && strspn($line, " \t") > 0) {
+            return $this->abbreviation;
+        }
+        $this->abbreviation = preg_match('/^\*\[[^\]\n]+\]:[ \t]/', $line) === 1;
+        if ($this->abbreviation) {
+            return true;
+        }
+        $definition = '/^[ \t]*+(?:\*?\[[^\]\n]+\]:[ \t]|\{\$[A-Za-z0-9_][^}\n]*\}(?:\{[^}\n]*\})*: \S)/';
+        $rest = $line;
+        // Marks are taken one at a time, so a label that an item marker could also match is still seen.
+        while (preg_match($definition, $rest) !== 1) {
+            if (preg_match('/^[ \t]*+(?:>[ \t]?+|' . self::ITEM_OPENER . ')/', $rest, $mark) !== 1) {
+                return false;
+            }
+            $rest = substr($rest, strlen($mark[0]));
+        }
+
+        return $rest !== ltrim($line) || $this->divs > 0;
+    }
+
+    /**
      * Whether `$line` adds a quote mark or an item marker to the open paragraph's containers, so that it can be a lazy
      * line of that paragraph (C2-B-024). `$anyItem` counts every item marker, for callers that must not guess which
      * markers a div holds.
@@ -625,7 +663,7 @@ final class LineShape
     private function trackComment(string $line): void
     {
         // A quote or list marker below paragraph text is a lazy line of it, which opens no comment (C2-B-024).
-        if ($this->open && $this->entersContainer($line, false)) {
+        if ($this->paragraphAbove && $this->entersContainer($line, false)) {
             return;
         }
         if (preg_match('/^(?<marks>' . self::CONTAINER_PREFIX . ')[ \t]*(?<run>%{3,})(?<text>[^\n]*)$/', $line, $match) !== 1) {
@@ -662,7 +700,8 @@ final class LineShape
         if ($opener !== null) {
             // An opener on a line that left a code fence by its indent alone may still be code.
             // So may one in a quoted comment, or one below paragraph text, which can be a lazy line (C2-B-235).
-            $unsure = $this->fences->released() || $this->comment !== null || $this->openAbove;
+            $below = $this->textAbove || ($this->openAbove && $this->entersContainer($line, true));
+            $unsure = $this->fences->released() || $this->comment !== null || $below;
             $this->textShape = $unsure ? null : self::textShape($line);
             $this->shapeClosed = false;
             $this->lineBlock = $opener + ['counted' => $counted];

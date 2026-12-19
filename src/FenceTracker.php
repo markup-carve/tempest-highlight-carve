@@ -46,19 +46,29 @@ final class FenceTracker
         return $this->released !== [];
     }
 
-    public function consume(string $line, int $offset): bool
+    /**
+     * Drops the released fences that `$line` surely ends: by leaving their quote, also at a blank line without its
+     * marks (C2-B-032), or by a backtick run as long at their quote depth.
+     */
+    private function settle(string $line): void
     {
         foreach (array_keys($this->released) as $depth) {
-            // A quote that ended surely ended the fences it held.
-            if ($depth > 0 && trim($line) !== '' && LineShape::insideQuotes($line, $depth) === null) {
+            if ($depth > 0 && LineShape::insideQuotes($line, $depth) === null) {
                 unset($this->released[$depth]);
             }
         }
-        if ($this->released !== [] && preg_match('/^([ \t>]*)(`{3,})[ \t]*\r?$/', $line, $closer) === 1) {
+        if (preg_match('/^([ \t>]*)(`{3,})[ \t]*\r?$/', $line, $closer) === 1) {
             $depth = substr_count($closer[1], '>');
             if (strlen($closer[2]) >= ($this->released[$depth] ?? PHP_INT_MAX)) {
                 unset($this->released[$depth]);
             }
+        }
+    }
+
+    public function consume(string $line, int $offset): bool
+    {
+        if ($this->released !== []) {
+            $this->settle($line);
         }
         if ($this->comment !== null) {
             if (preg_match(self::COMMENT_FENCE, $line, $match) && strlen($match[1]) >= strlen($this->comment)) {
