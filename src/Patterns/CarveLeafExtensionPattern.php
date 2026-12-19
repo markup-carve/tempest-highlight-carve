@@ -37,7 +37,7 @@ use Tempest\Highlight\Tokens\TokenTypeEnum;
 #[PatternTest(input: '{not attr!}' . "\n" . '::a[x]', output: null)]
 #[PatternTest(input: '%% note' . "\n" . '::a[x]', output: '::a[')]
 #[PatternTest(input: '{{ $v }}' . "\n" . '::a[x]', output: '::a[')]
-#[PatternTest(input: 'text' . "\n" . '> ::embed[x]', output: '::embed[')]
+#[PatternTest(input: 'text' . "\n" . '> ::embed[x]', output: null)]
 #[PatternTest(input: '![alt](/x)' . "\n" . '::a[x]', output: null)]
 #[PatternTest(input: '$$`x`' . "\n" . '::a[x]', output: null)]
 final readonly class CarveLeafExtensionPattern implements Pattern
@@ -46,7 +46,7 @@ final readonly class CarveLeafExtensionPattern implements Pattern
 
     public function getPattern(): string
     {
-        return '/^(?<prefix>[ \\t]*(?:>[ \\t]?|(?:[-*+]|\\d+[.)]|:|\\[\\^[^\\]\\n]+\\]:)[ \\t]+)*)'
+        return '/^(?<prefix>' . LineShape::CONTAINER_PREFIX . '[ \t]*)'
             . '(?<match>::[A-Za-z_][A-Za-z0-9_-]*(?<![_-])\\[)(?<rest>[^\\n]*)$/m';
     }
 
@@ -64,6 +64,7 @@ final readonly class CarveLeafExtensionPattern implements Pattern
             if (
                 $close === null
                 || preg_match('/^(?:' . LineShape::ATTRIBUTE_BLOCK . '|\\{\\})*[ \\t]*$/', substr($candidate['rest'][0], $close + 1)) !== 1
+                || $states[$start]['opaque']
                 || $states[$start]['lazy']
                 || $states[$start]['lineBlock']
             ) {
