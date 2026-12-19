@@ -62,7 +62,8 @@ final class LineShape
 
     /**
      * The opener lines in `$content` that the pattern `$line` matches, each as its head, the line up to the attribute
-     * blocks that apply, and those blocks, with their offsets. Lines of opaque bodies keep no attribute blocks.
+     * blocks that apply, and those blocks, with their offsets. Lines of opaque bodies and line blocks keep no attribute
+     * blocks.
      *
      * @return array<int, array{head: array{string, int}, attributes: array{string, int}|null}>
      */
@@ -72,7 +73,8 @@ final class LineShape
         $states = self::states($content);
         $openers = [];
         foreach ($candidates[0] as [$text, $offset]) {
-            $run = ($states[$offset]['opaque'] ?? true) ? null : self::openerAttributeStart($text);
+            $state = $states[$offset] ?? null;
+            $run = $state === null || $state['opaque'] || $state['lineBlock'] ? null : self::openerAttributeStart($text);
             $openers[] = $run === null
                 ? ['head' => [$text, $offset], 'attributes' => null]
                 : ['head' => [rtrim(substr($text, 0, $run)), $offset], 'attributes' => [rtrim(substr($text, $run)), $offset + $run]];
@@ -171,7 +173,7 @@ final class LineShape
         }
         $states = [];
         $open = $openInItem = $lineBlock = $pendingId = $pendingAttributes = false;
-        $quotes = $offset = $divs = $row = 0;
+        $quotes = $offset = $divs = $row = $lineBlockQuotes = 0;
         $blankAbove = true;
         $fence = null;
         foreach (explode("\n", $content) as $line) {
@@ -198,6 +200,8 @@ final class LineShape
 
                 continue;
             }
+            // A line block ends with the quote that holds it.
+            $lineBlock = $lineBlock && $depth >= $lineBlockQuotes;
             $isItem = preg_match(self::ITEM_MARKER, $body) === 1;
             // A new quote mark, or a sibling item below an item's paragraph, starts a block.
             if ($depth > $quotes || ($open && $openInItem && $isItem)) {
@@ -206,6 +210,7 @@ final class LineShape
             $states[$offset] = ['lazy' => $open, 'lineBlock' => $lineBlock, 'inDiv' => $divs > 0, 'belowId' => $pendingId, 'meta' => false, 'opaque' => false];
             if (preg_match('/^[ \t]*:{3,}[ \t]+\|/', $body) === 1) {
                 $lineBlock = true;
+                $lineBlockQuotes = $depth;
             } elseif ($lineBlock && preg_match('/^[ \t]*:{3,}[ \t]*$/', $body) === 1) {
                 $lineBlock = false;
             }
@@ -221,7 +226,8 @@ final class LineShape
                 $pendingAttributes = $attributeLine && $depth === 0 && !$isItem;
             }
             $blankAbove = trim($line) === '';
-            if (preg_match('/^[ \t]*(`{3,}|%{3,})/', $body, $opener) === 1) {
+            // A backtick run in a line block is text; a comment block still opens there.
+            if (preg_match($lineBlock ? '/^[ \t]*(%{3,})/' : '/^[ \t]*(`{3,}|%{3,})/', $body, $opener) === 1) {
                 $fence = $opener[1];
             }
             if (preg_match('/^[ \t]*%%(?!%)/', $body) === 1) {
