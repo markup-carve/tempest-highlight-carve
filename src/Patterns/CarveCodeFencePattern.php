@@ -22,13 +22,22 @@ use Tempest\Highlight\Tokens\TokenTypeEnum;
 #[PatternTest(input: '```=html {.x}', output: '```=html {.x}')]
 #[PatternTest(input: '```php foo {.x}', output: '```php foo {.x}')]
 #[PatternTest(input: '~~~', output: null)]
+#[PatternTest(input: '```foo``` bar', output: null)]
+#[PatternTest(input: '> ```php', output: '```php')]
+#[PatternTest(input: '- [ ] ```php {.x}', output: '```php')]
+#[PatternTest(input: '+ ```php', output: null)]
 final readonly class CarveCodeFencePattern implements Pattern
 {
     use IsPattern;
 
+    /**
+     * A backtick in the info string makes the line text (C2-B-118).
+     */
+    private const string OPENER = '`{3,}(?![^`\n]*`)';
+
     public function getPattern(): string
     {
-        return '/^[ \\t]*`{3,}[^\\n]*$/m';
+        return '/^' . LineShape::CONTAINER_PREFIX . '[ \\t]*' . self::OPENER . '[^\\n]*$/m';
     }
 
     /**
@@ -36,7 +45,7 @@ final readonly class CarveCodeFencePattern implements Pattern
      */
     public function match(string $content): array
     {
-        return ['match' => array_column(LineShape::openers($content, $this->getPattern()), 'head')];
+        return ['match' => array_column(LineShape::openers($content, self::OPENER), 'head')];
     }
 
     public function getTokenType(): TokenTypeEnum

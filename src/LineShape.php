@@ -36,6 +36,21 @@ final class LineShape
     public const ATTRIBUTE_BLOCK = '\\{ *' . self::ATTRIBUTE_PART . '(?: +' . self::ATTRIBUTE_PART . ')* *\\}';
 
     /**
+     * The quote and item markers a fence or div opener may stand behind (C2-B-025): bullets, task boxes, numbers,
+     * auto-numbers, letters, roman numerals and footnote labels. `+` opens no list.
+     *
+     * @var string
+     */
+    public const CONTAINER_PREFIX = '(?:[ \t]*(?:>[ \t]?|' . self::ITEM_OPENER . '))*';
+
+    /**
+     * One item marker with the spaces behind it.
+     *
+     * @var string
+     */
+    private const ITEM_OPENER = '(?:[-*](?:[ \t]+\[[ xX]\])?|\d+[.)]|\.|[A-Za-z][.)]|[ivxlcdmIVXLCDM]+[.)]|\[\^[^\]\n]+\]:)[ \t]+';
+
+    /**
      * Code and div opener heads that leave an attribute slot at the end of the line (C2-B-119, C2-B-122, C2-B-254):
      * no raw format, no sigil, spaces and no tabs between the parts.
      *
@@ -63,24 +78,26 @@ final class LineShape
     }
 
     /**
-     * The opener lines in `$content` that the pattern `$line` matches, each as its head, the line up to the attribute
-     * blocks that apply, and those blocks, with their offsets. Lines of code, comment and metadata bodies keep no
-     * attribute blocks.
+     * The lines in `$content` that start with `$opener` behind optional container markers, each as its head, the
+     * opener up to the attribute blocks that apply, and those blocks, with their offsets. Lines of code, comment and
+     * metadata bodies keep no attribute blocks.
      *
      * @return array<int, array{head: array{string, int}, attributes: array{string, int}|null}>
      */
-    public static function openers(string $content, string $line): array
+    public static function openers(string $content, string $opener): array
     {
-        preg_match_all($line, $content, $candidates, PREG_OFFSET_CAPTURE);
+        preg_match_all('/^' . self::CONTAINER_PREFIX . '(?<opener>[ \t]*' . $opener . '[^\n]*)$/m', $content, $candidates, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
         $states = self::states($content);
-        // The code-body pattern tracks fences per container and column, which the flat states do not.
-        if (self::$inert === null || self::$inert[0] !== $content) {
-            self::$inert = [$content, (new CarveCodeBodyPattern())->inertLines($content)];
-        }
-        $inert = self::$inert[1];
         $openers = [];
-        foreach ($candidates[0] as [$text, $offset]) {
-            $run = isset($inert[$offset]) || ($states[$offset]['payload'] ?? true) ? null : self::openerAttributeStart($text);
+        foreach ($candidates as $candidate) {
+            [$text, $offset] = $candidate['opener'];
+            $state = $states[$candidate[0][1]] ?? null;
+            // A new quote or item marker below paragraph text is a lazy line of that paragraph (C2-B-024).
+            if ($state === null || $state['continues']) {
+                continue;
+            }
+            // A line-block body line is text (C2-B-196); it keeps the fence color it always had, but no attributes.
+            $run = $state['opaque'] || $state['lineBlock'] ? null : self::openerAttributeStart($text);
             $openers[] = $run === null
                 ? ['head' => [$text, $offset], 'attributes' => null]
                 : ['head' => [rtrim(substr($text, 0, $run)), $offset], 'attributes' => [rtrim(substr($text, $run)), $offset + $run]];
@@ -158,26 +175,82 @@ final class LineShape
     /**
      * The last document read by `states()` and its result.
      *
-     * @var array{string, array<int, array{lazy: bool, lineBlock: bool, inDiv: bool, belowId: bool, meta: bool, opaque: bool, payload: bool}>}|null
+     * @var array{string, array<int, array{lazy: bool, lineBlock: bool, inDiv: bool, belowId: bool, meta: bool, opaque: bool, continues: bool}>}|null
      */
     private static ?array $cache = null;
 
     /**
-     * The last document read by `openers()` and its inert line starts.
+     * The last document read by `inertLines()` and its result.
      *
      * @var array{string, array<int, true>}|null
      */
     private static ?array $inert = null;
 
     /**
+     * A line-block opener, `::: |` behind optional container markers (C2-B-196): the quote depth it stands at and the
+     * column its body lines keep, or null.
+     *
+     * @return array{depth: int, indent: int}|null
+     */
+    public static function lineBlockOpener(string $line): ?array
+    {
+        if (preg_match('/^(?<prefix>' . self::CONTAINER_PREFIX . ')(?<indent>[ \t]*):{3,} +\|/', $line, $match) !== 1) {
+            return null;
+        }
+        $quotes = (string)preg_replace('/^(?:[ \t]*>[ \t]?)*/', '', $match['prefix']);
+
+        return ['depth' => substr_count($match['prefix'], '>') - substr_count($quotes, '>'), 'indent' => strlen($quotes . $match['indent'])];
+    }
+
+    /**
+     * How `$line` relates to an open line block: `close` for its closer, `exit` where the quote or item that holds
+     * it has ended, so the line is outside it, and `stay` for a body line, which is text. Only a line below a blank
+     * line ends an item; directly below a body line it is a lazy line (C2-B-024, C2-B-026).
+     */
+    public static function lineBlockLine(string $line, int $depth, int $indent, bool $blankAbove): string
+    {
+        $rest = $line;
+        for ($i = 0; $i < $depth; $i++) {
+            if (preg_match('/^[ \t]*>[ \t]?/', $rest, $quote) !== 1) {
+                return 'exit';
+            }
+            $rest = substr($rest, strlen($quote[0]));
+        }
+        if (trim($rest) === '') {
+            return 'stay';
+        }
+        if ($blankAbove && strspn($rest, " \t") < $indent) {
+            return 'exit';
+        }
+
+        return preg_match('/^[ \t]*:{3,}[ \t]*\r?$/', $rest) === 1 ? 'close' : 'stay';
+    }
+
+    /**
+     * The start offsets of the lines inside a code fence or a `%%%` comment, closers included. The code-body pattern
+     * tracks fences per container and column, so every pattern reads fence bodies from it.
+     *
+     * @return array<int, true>
+     */
+    public static function inertLines(string $content): array
+    {
+        if (self::$inert === null || self::$inert[0] !== $content) {
+            self::$inert = [$content, (new CarveCodeBodyPattern())->inertLines($content)];
+        }
+
+        return self::$inert[1];
+    }
+
+    /**
      * For each line, keyed by the offset where it starts: whether it would be a lazy line of an open paragraph
      * (C2-B-024, C2-B-239), whether it stands in the body of a line block (`::: |`), whose lines are text, whether it
      * stands in a div, whether a run of attribute lines with an id stands directly above it, and whether it opens a
      * metadata block (C2-B-161, C2-B-232, C2-B-233), and whether it is part of an opaque body: a code fence, comment
-     * block or metadata payload, its closer included, and whether that body is a metadata payload. One pass over the
+     * block or metadata payload, its closer included, and whether it continues an open paragraph behind a quote or item
+     * marker (C2-B-024). One pass over the
      * document; the result of the last document is kept for the next pattern.
      *
-     * @return array<int, array{lazy: bool, lineBlock: bool, inDiv: bool, belowId: bool, meta: bool, opaque: bool, payload: bool}>
+     * @return array<int, array{lazy: bool, lineBlock: bool, inDiv: bool, belowId: bool, meta: bool, opaque: bool, continues: bool}>
      */
     public static function states(string $content): array
     {
@@ -185,28 +258,28 @@ final class LineShape
             return self::$cache[1];
         }
         $states = [];
-        $open = $openInItem = $lineBlock = $pendingId = $pendingAttributes = false;
+        $inert = self::inertLines($content);
+        $open = $openInItem = $openInAnyItem = $pendingId = $pendingAttributes = false;
+        $lineBlock = null;
         $quotes = $offset = $divs = $row = 0;
         $blankAbove = true;
-        $fence = null;
+        $payload = false;
         foreach (explode("\n", $content) as $line) {
             $depth = strspn(str_replace([' ', "\t"], '', $line), '>');
             $body = (string)preg_replace('/^[ \t]*(?:>[ \t]?)*/', '', $line);
             // A code fence, comment block or metadata body is opaque: no line in it changes the state.
-            if ($fence !== null) {
-                $states[$offset] = ['lazy' => false, 'lineBlock' => false, 'inDiv' => $divs > 0, 'belowId' => false, 'meta' => false, 'opaque' => true, 'payload' => $fence === '---'];
-                if ($fence === '---' ? preg_match('/^---[ \t]*\r?$/', $line) === 1 : preg_match('/^[ \t]*(`{3,}|%{3,})[ \t]*$/', $body, $close) === 1 && $close[1][0] === $fence[0] && strlen($close[1]) >= strlen($fence)) {
-                    $fence = null;
-                    $blankAbove = false;
-                }
+            if ($payload || isset($inert[$offset])) {
+                $states[$offset] = ['lazy' => false, 'lineBlock' => false, 'inDiv' => $divs > 0, 'belowId' => false, 'meta' => false, 'opaque' => true, 'continues' => false];
+                $payload = $payload && preg_match('/^---[ \t]*\r?$/', $line) !== 1;
+                $blankAbove = false;
                 $offset += strlen($line) + 1;
                 $row++;
 
                 continue;
             }
             if (self::opensMetadata($line, $row, $blankAbove, $pendingAttributes, $divs)) {
-                $states[$offset] = ['lazy' => false, 'lineBlock' => false, 'inDiv' => false, 'belowId' => false, 'meta' => true, 'opaque' => false, 'payload' => false];
-                $fence = '---';
+                $states[$offset] = ['lazy' => false, 'lineBlock' => false, 'inDiv' => false, 'belowId' => false, 'meta' => true, 'opaque' => false, 'continues' => false];
+                $payload = true;
                 $open = $pendingId = $pendingAttributes = false;
                 $offset += strlen($line) + 1;
                 $row++;
@@ -214,20 +287,35 @@ final class LineShape
                 continue;
             }
             $isItem = preg_match(self::ITEM_MARKER, $body) === 1;
-            // A new quote mark, or a sibling item below an item's paragraph, starts a block.
+            // A new quote mark or list marker below paragraph text continues it; below an item's paragraph an item
+            // marker starts a new item.
+            $anyItem = preg_match('/^' . self::ITEM_OPENER . '/', $body) === 1;
+            $continues = $open && ($depth > $quotes || $anyItem) && !($openInAnyItem && $anyItem && $depth === $quotes);
+            // A new quote mark starts a block.
             if ($depth > $quotes || ($open && $openInItem && $isItem)) {
                 $open = false;
             }
-            $states[$offset] = ['lazy' => $open, 'lineBlock' => $lineBlock, 'inDiv' => $divs > 0, 'belowId' => $pendingId, 'meta' => false, 'opaque' => false, 'payload' => false];
-            if (preg_match('/^[ \t]*:{3,}[ \t]+\|/', $body) === 1) {
-                $lineBlock = true;
-            } elseif ($lineBlock && preg_match('/^[ \t]*:{3,}[ \t]*$/', $body) === 1) {
-                $lineBlock = false;
+            $role = $lineBlock === null ? null : self::lineBlockLine($line, $lineBlock['depth'], $lineBlock['indent'], $blankAbove);
+            if ($role === 'exit') {
+                // The quote or item that held the line block ended, and the div with it.
+                $divs = max(0, $divs - $lineBlock['counted']);
+                $lineBlock = null;
             }
-            if (preg_match('/^[ \t]*:{3,}[ \t]*$/', $body) === 1) {
+            $states[$offset] = ['lazy' => $open, 'lineBlock' => $role === 'stay' || $role === 'close', 'inDiv' => $divs > 0, 'belowId' => $pendingId, 'meta' => false, 'opaque' => false, 'continues' => $continues];
+            $counted = 0;
+            if ($role === 'stay') {
+                // A line-block body line is text and opens no div.
+            } elseif (preg_match('/^[ \t]*:{3,}[ \t]*$/', $body) === 1) {
                 $divs = max(0, $divs - 1);
             } elseif (preg_match('/^[ \t]*' . self::COLON_FENCE . '[ \t]*\S/', $body) === 1) {
                 $divs++;
+                $counted = 1;
+            }
+            if ($role === 'close') {
+                $lineBlock = null;
+            } elseif ($lineBlock === null && !$continues) {
+                $opener = self::lineBlockOpener($line);
+                $lineBlock = $opener === null ? null : $opener + ['counted' => $counted];
             }
             // A run of attribute lines carries its id down; a comment line inside the run keeps it.
             $attributeLine = !$open && preg_match('/^[ \t]*(?:' . self::ATTRIBUTE_BLOCK . ')+[ \t]*$/', $body) === 1;
@@ -236,9 +324,6 @@ final class LineShape
                 $pendingAttributes = $attributeLine && $depth === 0 && !$isItem;
             }
             $blankAbove = trim($line) === '';
-            if (preg_match('/^[ \t]*(`{3,}|%{3,})/', $body, $opener) === 1) {
-                $fence = $opener[1];
-            }
             if (preg_match('/^[ \t]*%%(?!%)/', $body) === 1) {
                 $open = $open && preg_match('/^[ \t]*%%[ \t]*#(?:end)?region\b/', $body) !== 1;
             } elseif (trim($body) === '' || preg_match('/^[ \t]*(?:`{3,}|' . self::COLON_FENCE . '|%{3,})/', $body) === 1) {
@@ -250,6 +335,7 @@ final class LineShape
                 $text = $isItem ? (string)preg_replace(self::ITEM_MARKER, '', $body) : $body;
                 $open = !self::closedBlock($text);
                 $openInItem = $isItem;
+                $openInAnyItem = $anyItem;
             }
             $quotes = $depth;
             $offset += strlen($line) + 1;

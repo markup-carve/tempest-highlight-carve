@@ -65,9 +65,11 @@ final readonly class CarveOpenerAttributePattern implements Pattern
 {
     use IsPattern;
 
+    private const string OPENER = '(?:`{3,}|' . LineShape::COLON_FENCE . ')';
+
     public function getPattern(): string
     {
-        return '/^[ \\t]*(?:`{3,}|' . LineShape::COLON_FENCE . ')[^\\n]*$/m';
+        return '/^' . LineShape::CONTAINER_PREFIX . '[ \\t]*' . self::OPENER . '[^\\n]*$/m';
     }
 
     /**
@@ -75,7 +77,7 @@ final readonly class CarveOpenerAttributePattern implements Pattern
      */
     public function match(string $content): array
     {
-        return ['match' => array_values(array_filter(array_column(LineShape::openers($content, $this->getPattern()), 'attributes')))];
+        return ['match' => array_values(array_filter(array_column(LineShape::openers($content, self::OPENER), 'attributes')))];
     }
 
     public function getTokenType(): TokenTypeEnum

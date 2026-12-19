@@ -26,13 +26,17 @@ use Tempest\Highlight\Tokens\TokenTypeEnum;
 #[PatternTest(input: '::: {.warning}', output: ':::')]
 #[PatternTest(input: '::: > {.x}', output: '::: > {.x}')]
 #[PatternTest(input: '::: note {.x} "T"', output: '::: note {.x} "T"')]
+#[PatternTest(input: '> ::: note {.x}', output: '::: note')]
+#[PatternTest(input: 'ii. ::: note', output: '::: note')]
 final readonly class CarveColonFencePattern implements Pattern
 {
     use IsPattern;
 
+    private const string OPENER = LineShape::COLON_FENCE;
+
     public function getPattern(): string
     {
-        return '/^[ \\t]*' . LineShape::COLON_FENCE . '[^\\n]*$/m';
+        return '/^' . LineShape::CONTAINER_PREFIX . '[ \\t]*' . self::OPENER . '[^\\n]*$/m';
     }
 
     /**
@@ -40,7 +44,7 @@ final readonly class CarveColonFencePattern implements Pattern
      */
     public function match(string $content): array
     {
-        return ['match' => array_column(LineShape::openers($content, $this->getPattern()), 'head')];
+        return ['match' => array_column(LineShape::openers($content, self::OPENER), 'head')];
     }
 
     public function getTokenType(): TokenTypeEnum
