@@ -34,6 +34,54 @@ final class LineShape
     public const ATTRIBUTE_BLOCK = '\\{[ \\t]*' . self::ATTRIBUTE_PART . '(?:[ \\t]+' . self::ATTRIBUTE_PART . ')*[ \\t]*\\}';
 
     /**
+     * Code and div opener heads that leave an attribute slot at the end of the line (C2-B-119, C2-B-122, C2-B-254):
+     * no raw format, no sigil, spaces and no tabs between the parts.
+     *
+     * @var array<int, string>
+     */
+    private const OPENER_HEADS = [
+        '`{3,} ?(?:(?:(?![=`])[^\s"\[{]+(?: +"(?:\\\\.|[^"\\\\\n])*")?|"(?:\\\\.|[^"\\\\\n])*")(?: +\[[^\]\n]*\])? *|\[[^\]\n]*\] *)?',
+        ':{3,}(?: *[-0-9A-Za-z_]+(?: +"(?:\\\\.|[^"\\\\\n])*")?(?: +\[[^\]\n]*\])?|(?= )(?: +"(?:\\\\.|[^"\\\\\n])*")?(?: +\[[^\]\n]*\])?) *',
+    ];
+
+    /**
+     * The offset in `$line` where the attribute blocks that end a code or div opener start (C2-B-254), or null where
+     * the line has none that apply.
+     */
+    public static function openerAttributeStart(string $line): ?int
+    {
+        foreach (self::OPENER_HEADS as $head) {
+            $shape = '/^[ \t]*' . $head . '\K(?:' . self::ATTRIBUTE_BLOCK . ')+[ \t]*\r?$/';
+            if (preg_match($shape, $line, $match, PREG_OFFSET_CAPTURE) === 1) {
+                return $match[0][1];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The opener lines in `$content` that the pattern `$line` matches, each as its head, the line up to the attribute
+     * blocks that apply, and those blocks, with their offsets. Lines of opaque bodies keep no attribute blocks.
+     *
+     * @return array<int, array{head: array{string, int}, attributes: array{string, int}|null}>
+     */
+    public static function openers(string $content, string $line): array
+    {
+        preg_match_all($line, $content, $candidates, PREG_OFFSET_CAPTURE);
+        $states = self::states($content);
+        $openers = [];
+        foreach ($candidates[0] as [$text, $offset]) {
+            $run = ($states[$offset]['opaque'] ?? false) ? null : self::openerAttributeStart($text);
+            $openers[] = $run === null
+                ? ['head' => [$text, $offset], 'attributes' => null]
+                : ['head' => [rtrim(substr($text, 0, $run)), $offset], 'attributes' => [rtrim(substr($text, $run)), $offset + $run]];
+        }
+
+        return $openers;
+    }
+
+    /**
      * The offset in `$rest`, the text after an opening `[`, of the `]` that closes it: brackets nest, a backslash
      * escapes one, and a code span hides them (C2-B-238).
      */
