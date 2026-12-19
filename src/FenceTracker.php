@@ -48,6 +48,12 @@ final class FenceTracker
 
     public function consume(string $line, int $offset): bool
     {
+        foreach (array_keys($this->released) as $depth) {
+            // A quote that ended surely ended the fences it held.
+            if ($depth > 0 && trim($line) !== '' && LineShape::insideQuotes($line, $depth) === null) {
+                unset($this->released[$depth]);
+            }
+        }
         if ($this->released !== [] && preg_match('/^([ \t>]*)(`{3,})[ \t]*\r?$/', $line, $closer) === 1) {
             $depth = substr_count($closer[1], '>');
             if (strlen($closer[2]) >= ($this->released[$depth] ?? PHP_INT_MAX)) {
@@ -73,7 +79,7 @@ final class FenceTracker
         if ($rest === null || (trim($rest) !== '' && $column < $this->indent)) {
             // The quote or item ended. Reconsider this line outside the fence.
             // Only a dedent is a guess; a quote that ended surely ends its fence.
-            if ($rest !== null) {
+            if ($rest !== null && !$this->closes($rest)) {
                 $this->released[$this->depth] = max($this->released[$this->depth] ?? 0, strlen((string)$this->fence));
             }
             $this->fence = null;
@@ -87,6 +93,14 @@ final class FenceTracker
         }
 
         return true;
+    }
+
+    /**
+     * Whether `$rest` is a backtick run at least as long as the open fence's, alone on its line.
+     */
+    private function closes(string $rest): bool
+    {
+        return preg_match('/^[ \t]*(`{3,})[ \t]*\r?$/', $rest, $run) === 1 && strlen($run[1]) >= strlen((string)$this->fence);
     }
 
     public function open(string $line, bool $lineBlock): void
