@@ -13,6 +13,7 @@ Fence and div openers color the attribute block they end with (Carve 0.2.3), and
 - Fence and div openers behind quote and list markers are highlighted, a quote or list marker directly below paragraph text stays text, and auto-numbered, letter, roman and task items hold fences (#46).
 - A line block opens behind any container and ends with it, its body opens no code fence, and a metadata block after a list-held fence is recognized again (#46).
 - A line with inline code such as ```` ```foo``` bar ```` is no longer painted as a fence (#46).
+- A quote or list line directly below paragraph text stays in that paragraph, so a fence opener or embed on it is no longer highlighted and the lines after it are not painted as code (#49).
 
 ### Improvements
 
