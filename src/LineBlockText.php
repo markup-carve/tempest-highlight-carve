@@ -21,8 +21,9 @@ final class LineBlockText
     private array $offsets = [];
 
     /**
-     * The text lines of the open block, listed once it ends without a bare backtick run among them: such a line means
-     * the opener may sit in code the scan missed, and listing would hide the real fence closer and what follows it.
+     * The text lines of the open block, listed once it ends without a bare backtick or dash run among them: such a line
+     * means the opener may sit in code or metadata the scan missed, and listing would hide the real closer and what
+     * follows it.
      *
      * @var array<int, true>|null
      */
@@ -59,7 +60,7 @@ final class LineBlockText
             // The block may end inside a comment run the scan still reads as open.
             $this->stop();
         }
-        $this->active = $this->stopped || $this->block !== null;
+        $this->active = $this->stopped || $this->block !== null || $this->shadow !== null;
     }
 
     /**
@@ -95,13 +96,13 @@ final class LineBlockText
         if ($above === null && str_starts_with($line, "\xEF\xBB\xBF")) {
             return true;
         }
-        // Only a bare run at column zero is a comment the fence tracker reads.
-        if (str_contains($line, '%%%') && preg_match('/^' . LineShape::CONTAINER_PREFIX . '[ \t]*%{3,}/', $line) === 1 && preg_match('/^%{3,}[ \t]*\r?$/', $line) !== 1) {
+        // Only a bare run at column zero is a comment the fence tracker reads; a marker of any container may hold one.
+        if (str_contains($line, '%%%') && preg_match('/^[ \t>:*+\-.)0-9A-Za-z]*%{3,}/', $line) === 1 && preg_match('/^%{3,}[ \t]*\r?$/', $line) !== 1) {
             return true;
         }
 
         // A `---` line the scan did not take as metadata may still open some (C2-B-232); a listed block holds it as text.
-        return str_starts_with($line, '---') && ($this->block === null || $this->block[0] !== '' || !$stays);
+        return preg_match('/^---(?: ?[A-Za-z0-9]+)?[ \t]*\r?$/', $line) === 1 && ($this->block === null || $this->block[0] !== '' || !$stays);
     }
 
     /**
@@ -176,7 +177,7 @@ final class LineBlockText
         if (!$stays || $rest === null) {
             $this->shadow = $stays ? $run : null;
             $this->end();
-        } elseif (preg_match('/^[ \t]*```+[ \t]*\r?$/', $rest) === 1) {
+        } elseif (preg_match('/^[ \t]*(?:`{3,}|-{3,})[ \t]*\r?$/', $rest) === 1) {
             $this->pending = null;
         } elseif (trim($rest) !== '' && $this->pending !== null) {
             $this->pending[$offset] = true;
