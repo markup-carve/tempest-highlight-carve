@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace MarkupCarve\TempestHighlight;
 
-use MarkupCarve\TempestHighlight\Patterns\CarveCodeBodyPattern;
-
 /**
  * Line checks the flat 0.2 line-shape patterns share.
  */
@@ -150,13 +148,6 @@ final class LineShape
     public const LINE_PREFIX = '[ \t]*(?:>[ \t]?|(?:[-*+]|\d+[.)]|:|\[\^[^\]\n]+\]:)[ \t]+)*';
 
     /**
-     * The list, description and footnote markers that open an item line.
-     *
-     * @var string
-     */
-    private const ITEM_MARKER = '/^[ \t]*(?:[-*+]|\d{1,9}[.)]|:|\[\^[^\]\n]+\]:)[ \t]+/';
-
-    /**
      * Block shapes that never open a paragraph, so the line below them is no lazy line.
      *
      * @var list<string>
@@ -172,19 +163,37 @@ final class LineShape
         '/^\{\$[A-Za-z0-9_][^}\n]*\}(?:\{[^}\n]*\})*: \S/',
     ];
 
-    /**
-     * The last document read by `states()` and its result.
-     *
-     * @var array{string, array<int, array{lazy: bool, lineBlock: bool, inDiv: bool, belowId: bool, meta: bool, opaque: bool, continues: bool}>}|null
-     */
-    private static ?array $cache = null;
+    private static ?self $cache = null;
 
     /**
-     * The last document read by `inertLines()` and its result.
-     *
-     * @var array{string, array<int, true>}|null
+     * @var array<int, array{lazy: bool, lineBlock: bool, inDiv: bool, belowId: bool, meta: bool, opaque: bool, continues: bool}>
      */
-    private static ?array $inert = null;
+    private array $lines = [];
+
+    private FenceTracker $fences;
+
+    private bool $open = false;
+
+    private bool $inItem = false;
+
+    private int $quotes = 0;
+
+    private int $divs = 0;
+
+    private bool $pendingId = false;
+
+    private bool $pendingAttributes = false;
+
+    private bool $blankAbove = true;
+
+    private bool $blankBody = false;
+
+    private bool $payload = false;
+
+    /**
+     * @var array{depth: int, indent: int, counted: int}|null
+     */
+    private ?array $lineBlock = null;
 
     /**
      * A line-block opener, `::: |` behind optional container markers (C2-B-196): the quote depth it stands at and the
@@ -240,18 +249,19 @@ final class LineShape
     }
 
     /**
-     * The start offsets of the lines inside a code fence or a `%%%` comment, closers included. The code-body pattern
-     * tracks fences per container and column, so every pattern reads fence bodies from it.
-     *
      * @return array<int, true>
      */
     public static function inertLines(string $content): array
     {
-        if (self::$inert === null || self::$inert[0] !== $content) {
-            self::$inert = [$content, (new CarveCodeBodyPattern())->inertLines($content)];
-        }
+        return self::scan($content)->fences->inert;
+    }
 
-        return self::$inert[1];
+    /**
+     * @return list<array{string, int}>
+     */
+    public static function codeBodies(string $content): array
+    {
+        return self::scan($content)->fences->matches;
     }
 
     /**
@@ -267,99 +277,117 @@ final class LineShape
      */
     public static function states(string $content): array
     {
-        if (self::$cache !== null && self::$cache[0] === $content) {
-            return self::$cache[1];
+        return self::scan($content)->lines;
+    }
+
+    private static function scan(string $content): self
+    {
+        if (self::$cache === null || self::$cache->content !== $content) {
+            self::$cache = new self($content);
         }
-        $states = [];
-        $inert = self::inertLines($content);
-        $open = $openInItem = $openInAnyItem = $pendingId = $pendingAttributes = false;
-        $lineBlock = null;
-        $quotes = $offset = $divs = $row = 0;
-        $blankAbove = true;
-        $blankBody = false;
-        $payload = false;
-        foreach (explode("\n", $content) as $line) {
-            $depth = strspn(str_replace([' ', "\t"], '', $line), '>');
-            $body = (string)preg_replace('/^[ \t]*(?:>[ \t]?)*/', '', $line);
-            // A code fence, comment block or metadata body is opaque: no line in it changes the state.
-            if ($payload || isset($inert[$offset])) {
-                $states[$offset] = ['lazy' => false, 'lineBlock' => false, 'inDiv' => $divs > 0, 'belowId' => false, 'meta' => false, 'opaque' => true, 'continues' => false];
-                // A blank line of a fence that its item's end closes still separates the next block.
-                $blankAbove = !$payload && trim($line) === '';
-                $payload = $payload && preg_match('/^---[ \t]*\r?$/', $line) !== 1;
-                $offset += strlen($line) + 1;
-                $row++;
 
-                continue;
-            }
-            if (self::opensMetadata($line, $row, $blankAbove, $pendingAttributes, $divs)) {
-                $states[$offset] = ['lazy' => false, 'lineBlock' => false, 'inDiv' => false, 'belowId' => false, 'meta' => true, 'opaque' => false, 'continues' => false];
-                $payload = true;
-                $open = $pendingId = $pendingAttributes = false;
-                $offset += strlen($line) + 1;
-                $row++;
+        return self::$cache;
+    }
 
-                continue;
-            }
-            $isItem = preg_match(self::ITEM_MARKER, $body) === 1;
-            // A new quote mark or list marker below paragraph text continues it; below an item's paragraph an item
-            // marker starts a new item.
-            $anyItem = preg_match('/^[ \t]*' . self::ITEM_OPENER . '/', $body) === 1;
-            $continues = $open && ($depth > $quotes || $anyItem) && !($openInAnyItem && $anyItem && $depth === $quotes);
-            // A new quote mark starts a block.
-            if ($depth > $quotes || ($open && $openInItem && $isItem)) {
-                $open = false;
-            }
-            $role = $lineBlock === null ? null : self::lineBlockLine($line, $lineBlock['depth'], $lineBlock['indent'], $blankBody);
-            if ($role === 'exit') {
-                // The quote or item that held the line block ended, and the div with it.
-                $divs = max(0, $divs - $lineBlock['counted']);
-                $lineBlock = null;
-            }
-            $states[$offset] = ['lazy' => $open, 'lineBlock' => $role === 'stay' || $role === 'close', 'inDiv' => $divs > 0, 'belowId' => $pendingId, 'meta' => false, 'opaque' => false, 'continues' => $continues];
-            $counted = 0;
-            if ($role === 'stay') {
-                // A line-block body line is text and opens no div.
-            } elseif (preg_match('/^[ \t]*:{3,}[ \t]*$/', $body) === 1) {
-                $divs = max(0, $divs - 1);
-            } elseif (preg_match('/^[ \t]*' . self::COLON_FENCE . '[ \t]*\S/', $body) === 1) {
-                $divs++;
-                $counted = 1;
-            }
-            if ($role === 'close') {
-                $lineBlock = null;
-            } elseif ($lineBlock === null && !$continues) {
-                $opener = self::lineBlockOpener($line);
-                $lineBlock = $opener === null ? null : $opener + ['counted' => $counted];
-            }
-            // A run of attribute lines carries its id down; a comment line inside the run keeps it.
-            $attributeLine = !$open && preg_match('/^[ \t]*(?:' . self::ATTRIBUTE_BLOCK . ')+[ \t]*$/', $body) === 1;
-            if (preg_match('/^[ \t]*%%(?!%)/', $body) !== 1) {
-                $pendingId = $attributeLine && ($pendingId || self::holdsId($body));
-                $pendingAttributes = $attributeLine && $depth === 0 && !$isItem;
-            }
-            $blankAbove = trim($line) === '';
-            $blankBody = trim(self::insideQuotes($line, $lineBlock['depth'] ?? 0) ?? '') === '';
-            if (preg_match('/^[ \t]*%%(?!%)/', $body) === 1) {
-                $open = $open && preg_match('/^[ \t]*%%[ \t]*#(?:end)?region\b/', $body) !== 1;
-            } elseif (trim($body) === '' || preg_match('/^[ \t]*(?:`{3,}(?![^`\n]*`)|' . self::COLON_FENCE . '|%{3,})/', $body) === 1) {
-                $open = false;
-            } elseif ($open && preg_match('/^[ \t]*(?:\*{3,}[ \t]*$|\|)/', $body) === 1) {
-                // A thematic break and a table row interrupt a paragraph (data/interrupters.json, rows e and f).
-                $open = false;
-            } elseif (!$open) {
-                $text = $anyItem ? (string)preg_replace('/^[ \t]*' . self::ITEM_OPENER . '/', '', $body) : $body;
-                $open = !self::closedBlock($text);
-                $openInItem = $isItem;
-                $openInAnyItem = $anyItem;
-            }
-            $quotes = $depth;
+    private function __construct(private readonly string $content)
+    {
+        $this->fences = new FenceTracker();
+        $offset = 0;
+        foreach (explode("\n", $content) as $row => $line) {
+            $this->readLine($line, $row, $offset);
             $offset += strlen($line) + 1;
-            $row++;
         }
-        self::$cache = [$content, $states];
+    }
 
-        return $states;
+    private function readLine(string $line, int $row, int $offset): void
+    {
+        if ($this->payload || $this->fences->consume($line, $offset)) {
+            $this->lines[$offset] = ['lazy' => false, 'lineBlock' => false, 'inDiv' => $this->divs > 0, 'belowId' => false, 'meta' => false, 'opaque' => true, 'continues' => false];
+            $this->blankAbove = !$this->payload && trim($line) === '';
+            $this->payload = $this->payload && preg_match('/^---[ \t]*\r?$/', $line) !== 1;
+
+            return;
+        }
+        if (self::opensMetadata($line, $row, $this->blankAbove, $this->pendingAttributes, $this->divs)) {
+            $this->lines[$offset] = ['lazy' => false, 'lineBlock' => false, 'inDiv' => false, 'belowId' => false, 'meta' => true, 'opaque' => false, 'continues' => false];
+            $this->payload = true;
+            $this->open = $this->pendingId = $this->pendingAttributes = false;
+
+            return;
+        }
+        preg_match('/^(?:[ \t]*>(?:[ \t]++|(?=\r?$)))*/', $line, $prefix);
+        $markers = $prefix[0] ?? '';
+        $depth = substr_count($markers, '>');
+        $body = substr($line, strlen($markers));
+        $item = preg_match('/^[ \t]*' . self::ITEM_OPENER . '/', $body) === 1;
+        $inside = $this->trackLineBlock($line);
+        if ($this->open && $this->inItem && $item && $depth === $this->quotes) {
+            $this->open = false;
+        }
+        $continues = $this->open && ($depth > $this->quotes || $item);
+        $this->lines[$offset] = ['lazy' => $this->open, 'lineBlock' => $inside, 'inDiv' => $this->divs > 0, 'belowId' => $this->pendingId, 'meta' => false, 'opaque' => false, 'continues' => $continues];
+        $this->blankAbove = trim($line) === '';
+        if ($continues) {
+            // A lazy prefix belongs to the paragraph. It cannot change the owning containers.
+            return;
+        }
+        $this->fences->open($line, $inside);
+        if (!$inside) {
+            $this->trackDiv($line, $body);
+            $this->trackParagraph($body, $depth, $item);
+        }
+    }
+
+    private function trackLineBlock(string $line): bool
+    {
+        if ($this->lineBlock === null) {
+            return false;
+        }
+        $block = $this->lineBlock;
+        $role = self::lineBlockLine($line, $block['depth'], $block['indent'], $this->blankBody);
+        $this->blankBody = trim(self::insideQuotes($line, $block['depth']) ?? '') === '';
+        if ($role !== 'stay') {
+            $this->divs = max(0, $this->divs - $block['counted']);
+            $this->lineBlock = null;
+        }
+
+        return $role !== 'exit';
+    }
+
+    private function trackDiv(string $line, string $body): void
+    {
+        $counted = 0;
+        if (preg_match('/^[ \t]*:{3,}[ \t]*$/', $body) === 1) {
+            $this->divs = max(0, $this->divs - 1);
+        } elseif (preg_match('/^[ \t]*' . self::COLON_FENCE . '[ \t]*\S/', $body) === 1) {
+            $this->divs++;
+            $counted = 1;
+        }
+        $opener = self::lineBlockOpener($line);
+        if ($opener !== null) {
+            $this->lineBlock = $opener + ['counted' => $counted];
+            $this->blankBody = false;
+        }
+    }
+
+    private function trackParagraph(string $body, int $depth, bool $item): void
+    {
+        if (preg_match('/^[ \t]*%%(?!%)/', $body) === 1) {
+            $this->open = $this->open && preg_match('/^[ \t]*%%[ \t]*#(?:end)?region\b/', $body) !== 1;
+
+            return;
+        }
+        $attributeLine = !$this->open && preg_match('/^[ \t]*(?:' . self::ATTRIBUTE_BLOCK . ')+[ \t]*$/', $body) === 1;
+        $this->pendingId = $attributeLine && ($this->pendingId || self::holdsId($body));
+        $this->pendingAttributes = $attributeLine && $depth === 0;
+        if (trim($body) === '' || preg_match('/^[ \t]*(?:`{3,}(?![^`\n]*`)|' . self::COLON_FENCE . '|%{3,}|\*{3,}[ \t]*$|\|)/', $body) === 1) {
+            $this->open = false;
+        } elseif (!$this->open) {
+            $text = $item ? (string)preg_replace('/^' . self::CONTAINER_PREFIX . '/', '', $body) : $body;
+            $this->open = !self::closedBlock($text);
+            $this->inItem = $item;
+            $this->quotes = $depth;
+        }
     }
 
     /**

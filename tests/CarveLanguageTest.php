@@ -23,6 +23,13 @@ final class CarveLanguageTest extends TestCase
      */
     public static function inventory(): iterable
     {
+        yield 'lazy item fence body' => ["text\n- ```php\n  QQ\n  ```", 'carve-code', false];
+        yield 'bare fence after lazy item opens' => ["text\n- ```php\n  QQ\n  ```\n  real", 'carve-code">  real</span>', true];
+        yield 'lazy quote fence' => ["text\n> ```php\n> QQ", 'carve-code', false];
+        yield 'lazy quote below item' => ["- a\n> ```php\n> QQ", 'carve-code', false];
+        yield 'lazy item below quote' => ["> q\n- ```php\n  QQ", 'carve-code', false];
+        yield 'repeated lazy quote in div' => ["::: note\ntext\n> lazy\n> ```php\n> QQ\n:::", 'carve-code', false];
+        yield 'existing quote fence interrupts' => ["> q\n> ```php\n> QQ", 'carve-code">QQ</span>', true];
         yield 'U-001 lazy heading' => ["text\n# Heading\n", 'hl-keyword', false];
         yield 'U-014 removed plus attachment' => ["- first\n+\n> note\n", 'hl-property">+</span>', false];
         yield 'U-031 one-line attribute' => ["{.note}\nParagraph.\n", 'hl-attribute', true];
