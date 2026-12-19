@@ -40,7 +40,7 @@ final class LineShape
      * @var array<int, string>
      */
     private const OPENER_HEADS = [
-        '`{3,} ?(?:(?:(?![=`])[^\s"\[{]+(?: +"(?:\\\\.|[^"\\\\\n])*")?|"(?:\\\\.|[^"\\\\\n])*")(?: +\[[^\]\n]*\])? *|\[[^\]\n]*\] *)?',
+        '`{3,}(?![^`\n]*`) ?(?:(?:(?![=`])[^\s"\[{]+(?: +"(?:\\\\.|[^"\\\\\n])*")?|"(?:\\\\.|[^"\\\\\n])*")(?: +\[[^\]\n]*\])? *|\[[^\]\n]*\] *)?',
         ':{3,}(?: *[-0-9A-Za-z_]+(?: +"(?:\\\\.|[^"\\\\\n])*")?(?: +\[[^\]\n]*\])?|(?= )(?: +"(?:\\\\.|[^"\\\\\n])*")?(?: +\[[^\]\n]*\])?) *',
     ];
 
@@ -62,7 +62,8 @@ final class LineShape
 
     /**
      * The opener lines in `$content` that the pattern `$line` matches, each as its head, the line up to the attribute
-     * blocks that apply, and those blocks, with their offsets. Lines of opaque bodies keep no attribute blocks.
+     * blocks that apply, and those blocks, with their offsets. Lines of opaque bodies and line blocks keep no attribute
+     * blocks.
      *
      * @return array<int, array{head: array{string, int}, attributes: array{string, int}|null}>
      */
@@ -72,7 +73,8 @@ final class LineShape
         $states = self::states($content);
         $openers = [];
         foreach ($candidates[0] as [$text, $offset]) {
-            $run = ($states[$offset]['opaque'] ?? false) ? null : self::openerAttributeStart($text);
+            $state = $states[$offset] ?? null;
+            $run = $state === null || $state['opaque'] || $state['lineBlock'] ? null : self::openerAttributeStart($text);
             $openers[] = $run === null
                 ? ['head' => [$text, $offset], 'attributes' => null]
                 : ['head' => [rtrim(substr($text, 0, $run)), $offset], 'attributes' => [rtrim(substr($text, $run)), $offset + $run]];

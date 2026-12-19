@@ -79,6 +79,7 @@ final class CarveLanguageTest extends TestCase
         yield 'C2-B-254 attributes before a title are words' => ["::: note {.x} \"T\"\nb\n:::\n", 'hl-attribute', false];
         yield 'C2-B-254 two spaces after an empty code opener' => ["```  {.x}\ncode\n```\n", 'hl-attribute', false];
         yield 'C2-B-254 opener shape inside a code body' => ["````\n```php {.x}\n````\n", 'hl-attribute', false];
+        yield 'C2-B-180 a body field is not replaced in the opener' => ["```csv {table}\na\n```\n", 'hl-comment">```csv</span> <span class="hl-attribute">{table}</span>', true];
         yield 'C2-B-180 delimited table behind opener attributes' => ["```csv {table}\na,b\n```\n", 'hl-operator">,</span>', true];
     }
 
