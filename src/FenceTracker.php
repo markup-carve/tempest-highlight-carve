@@ -29,6 +29,8 @@ final class FenceTracker
      */
     private int $releasedWidth = 0;
 
+    private int $releasedDepth = 0;
+
     private ?string $fence = null;
 
     private int $depth = 0;
@@ -46,7 +48,10 @@ final class FenceTracker
 
     public function consume(string $line, int $offset): bool
     {
-        if ($this->releasedWidth > 0 && preg_match('/^[ \t>]*`{' . $this->releasedWidth . ',}[ \t]*\r?$/', $line) === 1) {
+        if (
+            $this->releasedWidth > 0 && preg_match('/^([ \t>]*)(`{3,})[ \t]*\r?$/', $line, $closer) === 1
+            && substr_count($closer[1], '>') === $this->releasedDepth && strlen($closer[2]) >= $this->releasedWidth
+        ) {
             $this->releasedWidth = 0;
         }
         if ($this->comment !== null) {
@@ -67,7 +72,10 @@ final class FenceTracker
         $column = $rest === null ? 0 : strspn($rest, " \t");
         if ($rest === null || (trim($rest) !== '' && $column < $this->indent)) {
             // The quote or item ended. Reconsider this line outside the fence.
-            $this->releasedWidth = strlen((string)$this->fence);
+            if ($this->releasedWidth === 0 || $this->depth === $this->releasedDepth) {
+                $this->releasedWidth = max($this->releasedWidth, strlen((string)$this->fence));
+                $this->releasedDepth = $this->depth;
+            }
             $this->fence = null;
 
             return false;

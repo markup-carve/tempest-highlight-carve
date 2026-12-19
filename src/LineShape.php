@@ -192,9 +192,12 @@ final class LineShape
     private bool $shapeClosed = false;
 
     /**
-     * The percent run of an open quoted `%%%` comment block, or null; the fence tracker reads only unquoted ones.
+     * The container marks, with item markers as spaces, and the percent run of an open `%%%` comment block in any
+     * container and with or without text after the run, or null. The fence tracker reads only bare unquoted ones.
+     *
+     * @var array{string, int}|null
      */
-    private ?string $quotedComment = null;
+    private ?array $comment = null;
 
     /**
      * Whether the line above was paragraph or line-block text, below which an opener shape can be a lazy line.
@@ -353,6 +356,7 @@ final class LineShape
 
     private function readLine(string $line, int $row, int $offset): void
     {
+        $this->trackComment($line);
         $this->openAbove = $this->open || $this->bodyAbove;
         $this->bodyAbove = false;
         if ($this->payload || $this->fences->consume($line, $offset)) {
@@ -370,7 +374,6 @@ final class LineShape
 
             return;
         }
-        $this->trackQuotedComment($line);
         $this->readBlock($line, $offset);
     }
 
@@ -574,14 +577,16 @@ final class LineShape
         return $previous !== null && ($previous === '.' || trim($token) === '.');
     }
 
-    private function trackQuotedComment(string $line): void
+    private function trackComment(string $line): void
     {
-        if ($this->quotedComment === null) {
-            if (preg_match('/^(?:[ \t]*>[ \t]?)+[ \t]*(%{3,})/', $line, $match) === 1) {
-                $this->quotedComment = $match[1];
-            }
-        } elseif (preg_match('/^(?:[ \t]*>[ \t]?)+[ \t]*(%{3,})[ \t]*\r?$/', $line, $match) === 1 && strlen($match[1]) >= strlen($this->quotedComment)) {
-            $this->quotedComment = null;
+        if (preg_match('/^(?<marks>' . self::CONTAINER_PREFIX . ')[ \t]*(?<run>%{3,})(?<text>[^\n]*)$/', $line, $match) !== 1) {
+            return;
+        }
+        $marks = (string)preg_replace('/[^>]/', ' ', $match['marks']);
+        if ($this->comment === null) {
+            $this->comment = [$marks, strlen($match['run'])];
+        } elseif (trim($match['text']) === '' && $marks === $this->comment[0] && strlen($match['run']) >= $this->comment[1]) {
+            $this->comment = null;
         }
     }
 
@@ -598,7 +603,7 @@ final class LineShape
         if ($opener !== null) {
             // An opener on a line that left a code fence by its indent alone may still be code.
             // So may one in a quoted comment, or one below paragraph text, which can be a lazy line (C2-B-235).
-            $unsure = $this->fences->released() || $this->quotedComment !== null || $this->openAbove;
+            $unsure = $this->fences->released() || $this->comment !== null || $this->openAbove;
             $this->textShape = $unsure ? null : self::textShape($line);
             $this->shapeClosed = false;
             $this->lineBlock = $opener + ['counted' => $counted];
