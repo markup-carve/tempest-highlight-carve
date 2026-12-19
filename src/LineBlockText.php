@@ -56,8 +56,8 @@ final class LineBlockText
     {
         if ($metadata) {
             $this->block = $this->pending = null;
-            // A payload the scan wrongly took for metadata may hide a comment opener.
-            if (str_contains($line, '%%%')) {
+            // A payload the scan wrongly took for metadata may hide a comment or code opener.
+            if (str_contains($line, '%%%') || str_contains($line, '```')) {
                 $this->stop();
             }
         } elseif ($this->block !== null && self::colonRun($line, $this->block[0]) !== null) {
