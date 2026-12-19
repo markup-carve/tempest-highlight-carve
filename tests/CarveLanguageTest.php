@@ -155,6 +155,9 @@ final class CarveLanguageTest extends TestCase
         yield 'C2-B-109 an indented comment closer closes' => ["> %%%\n>   %%%\n> %%%\n> ::: |\n> %%%\n> ::: note\n> :::\n", '&gt;</span> <span class="hl-comment">::: note</span>', true];
         yield 'C2-B-196 released fences at two quote depths stay unsure' => ["> ```php\n\n  ```carve\n> ```txt\n> ```\n::: |\n  ```\n::: note\nx\n:::\n", '<span class="hl-comment">::: note</span>', true];
         yield 'C2-B-040 an uppercase Roman marker with one space starts no text' => ["II. ::: |\n    ::: note\n    x\n    :::\n", 'hl-comment">    ::: note', true];
+        yield 'C2-B-109 a comment in a sibling item ends the line-block text' => ["> - ::: |\n>   a\n> - %%%\n>   %%%\n>   ::: note\n>   :::\n", '&gt;</span>   <span class="hl-comment">::: note</span>', true];
+        yield 'C2-B-109 a percent run behind a list marker closes no comment' => ["> ::: |\n> %%%\n> - %%%\n> ::: note\n> %%%\n> :::\n", '&gt;</span> ::: note', false];
+        yield 'C2-B-036 a Roman marker over nine letters starts no text' => ["mmmdccclxx. ::: |\n            ::: note\n            :::\n", 'hl-comment">            ::: note', true];
         yield 'C2-B-196 line block closer stays a delimiter' => ["::: |\na\n:::\n", "\n<span class=\"hl-comment\">:::</span>", true];
         yield 'C2-B-196 lazy line in an item line block' => ["- first\n\n  ::: |\n  a\nb\n  :::\n\n::: note {.x}\n", 'hl-comment">::: note</span> <span class="hl-attribute">{.x}</span>', true];
         yield 'C2-B-196 backtick run in a line block opens no fence' => ["::: |\n```php\nx\n:::\n", 'carve-code', false];

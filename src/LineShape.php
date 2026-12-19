@@ -483,11 +483,16 @@ final class LineShape
      */
     private function markText(string $line, int $offset, bool $stays): void
     {
+        $shape = $this->textShape;
         // A comment block in a line block stays a comment (C2-B-123); a colon run in it closes nothing.
         if ($stays && ($this->comment !== null || preg_match('/^' . self::CONTAINER_PREFIX . '[ \t]*%{3,}/', $line) === 1)) {
+            $rest = $shape === null ? null : self::insideShape($line, $shape['quotes']);
+            if ($rest === null || (trim($rest) !== '' && strspn($rest, " \t") < $shape['indent'])) {
+                $this->textShape = null;
+            }
+
             return;
         }
-        $shape = $this->textShape;
         if ($shape === null) {
             // The scan may miss a closer the marks show; a new opener after it starts a new block.
             if ($stays && $this->shapeClosed && self::lineBlockOpener($line) !== null) {
@@ -570,15 +575,15 @@ final class LineShape
     /**
      * Item markers the scan may misread: a footnote label, which defines a footnote only outside containers
      * (C2-B-081), a task box not behind one space (C2-B-046), an uppercase Roman numeral with a dot and one space
-     * (C2-B-040), and an auto-number marker next to another item marker, which is paragraph text (C2-B-043).
+     * (C2-B-040) or one over nine letters (C2-B-036), and an auto-number marker next to another item marker, which is paragraph text (C2-B-043).
      */
     private static function uncertainItem(string $token, ?string $previous): bool
     {
         if (str_contains($token, '[') && preg_match('/^[ \t]*[-*] \[[ xX]\] /', $token) !== 1) {
             return true;
         }
-        // An uppercase Roman numeral with a dot needs two spaces (C2-B-040).
-        if (preg_match('/^[ \t]*[IVXLCDM]+\. (?! )/', $token) === 1) {
+        // An uppercase Roman numeral with a dot needs two spaces (C2-B-040); one has at most nine letters (C2-B-036).
+        if (preg_match('/^[ \t]*(?:[IVXLCDM]+\. (?! )|[ivxlcdmIVXLCDM]{10,}[.)])/', $token) === 1) {
             return true;
         }
 
@@ -595,7 +600,7 @@ final class LineShape
         if ($this->comment === null) {
             // A bare unquoted run is the fence tracker's (opaque) comment.
             $this->comment = $bare && trim($match['marks']) === '' ? null : [$depth, strlen($match['run'])];
-        } elseif ($bare && $depth <= $this->comment[0] && strlen($match['run']) >= $this->comment[1]) {
+        } elseif ($bare && preg_match('/^(?:[ \t]*>[ \t]?)*[ \t]*$/', $match['marks']) === 1 && $depth <= $this->comment[0] && strlen($match['run']) >= $this->comment[1]) {
             // A closer may stand at any indent and drop enclosing quote marks, but add none (C2-B-109).
             $this->comment = null;
         }
