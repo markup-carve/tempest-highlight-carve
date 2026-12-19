@@ -111,10 +111,15 @@ final class CarveLanguageTest extends TestCase
         yield 'C2-B-196 opener shape in a line block is text' => ["::: |\n::: note {table}\n:::\n", 'hl-attribute', false];
         yield 'C2-B-196 div opener line in a line block is plain text' => ["::: |\n::: note\n:::\n", "\n::: note\n", true];
         yield 'C2-B-196 div opener line in a quoted line block is plain text' => ["> ::: |\n> ::: note\n> :::\n", '&gt;</span> ::: note', true];
-        yield 'C2-B-196 attributed opener line in a quoted line block is plain text' => ["> ::: |\n> ::: note {.x}\n> :::\n", 'hl-comment">::: note', false];
+        yield 'C2-B-196 attributed opener line in a quoted line block is plain text' => ["> ::: |\n> ::: note {.x}\n> :::\n", "&gt;</span> ::: note {.x}\n", true];
         yield 'C2-B-196 div opener line in an item line block is plain text' => ["- first\n\n  ::: |\n  ::: note\n  :::\n", "\n  ::: note\n", true];
         yield 'C2-B-196 code opener line in a quoted line block is plain text' => ["> ::: |\n> ```php\n> :::\n", '&gt;</span> ```php', true];
         yield 'C2-B-196 quoted line block closer stays a delimiter' => ["> ::: |\n> ::: note\n> :::\n", '&gt;</span> <span class="hl-comment">:::</span>', true];
+        yield 'C2-B-196 glued attribute run in a line block is plain text' => ["::: |\n```php {.x}{.y}\n:::\n", "\n```php {.x}{.y}\n", true];
+        yield 'C2-B-196 span attributes in a line block keep their color' => ["::: |\n[a]{.x}\n:::\n", 'hl-attribute', true];
+        yield 'C2-B-196 colon run behind an item marker in a line block is text' => ["::: |\n- :::\n::: note\n:::\n", "</span> :::\n::: note\n", true];
+        yield 'C2-B-196 line block in a quote in an item closes' => ["- > ::: |\n  > ::: note\n  > :::\n", '&gt;</span> <span class="hl-comment">:::</span>', true];
+        yield 'C2-B-196 colon run behind a quote mark in a quoted line block is text' => ["> ::: |\n> > :::\n> :::\n", "&gt;</span> :::\n<span", true];
         yield 'C2-B-196 line block closer stays a delimiter' => ["::: |\na\n:::\n", "\n<span class=\"hl-comment\">:::</span>", true];
         yield 'C2-B-196 lazy line in an item line block' => ["- first\n\n  ::: |\n  a\nb\n  :::\n\n::: note {.x}\n", 'hl-comment">::: note</span> <span class="hl-attribute">{.x}</span>', true];
         yield 'C2-B-196 backtick run in a line block opens no fence' => ["::: |\n```php\nx\n:::\n", 'carve-code', false];

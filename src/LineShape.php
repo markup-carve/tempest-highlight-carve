@@ -94,8 +94,8 @@ final class LineShape
             if ($state === null || $state['continues']) {
                 continue;
             }
-            // A line-block body line is text (C2-B-196); only its bare `:::` closer is a delimiter.
-            if ($state['lineBlock'] && preg_match('/^[ \t]*:{3,}[ \t]*\r?$/', $text) !== 1) {
+            // A line-block body line is text (C2-B-196); only its closer is a delimiter.
+            if (isset(self::scan($content)->lineBlockText[$candidate[0][1]])) {
                 continue;
             }
             $run = $state['opaque'] || $state['lineBlock'] ? null : self::openerAttributeStart($text);
@@ -173,6 +173,13 @@ final class LineShape
      */
     private array $lines = [];
 
+    /**
+     * Offsets of the line-block body lines, which are text (C2-B-196); the closer is not one of them.
+     *
+     * @var array<int, true>
+     */
+    private array $lineBlockText = [];
+
     private FenceTracker $fences;
 
     private bool $open = false;
@@ -218,9 +225,11 @@ final class LineShape
         if (preg_match('/^(?<prefix>' . self::CONTAINER_PREFIX . ')(?<indent>[ \t]*):{3,} +\|/', $line, $match) !== 1) {
             return null;
         }
-        $quotes = (string)preg_replace('/^(?:[ \t]*>[ \t]?)*/', '', $match['prefix']);
+        // A quote inside an item (`- > ::: |`) holds the block too: its lines repeat the mark behind the item indent.
+        $last = strrpos($match['prefix'], '>');
+        $inner = $last === false ? $match['prefix'] : (string)preg_replace('/^[ \t]/', '', substr($match['prefix'], $last + 1));
 
-        return ['depth' => substr_count($match['prefix'], '>') - substr_count($quotes, '>'), 'indent' => strlen($quotes . $match['indent'])];
+        return ['depth' => substr_count($match['prefix'], '>'), 'indent' => strlen($inner . $match['indent'])];
     }
 
     /**
@@ -258,6 +267,29 @@ final class LineShape
         }
 
         return $line;
+    }
+
+    /**
+     * The attribute runs that end opener-shaped line-block body lines, start offset to end offset. They are text
+     * (C2-B-196).
+     *
+     * @return array<int, int>
+     */
+    public static function lineBlockAttributeRuns(string $content): array
+    {
+        $runs = [];
+        foreach (array_keys(self::scan($content)->lineBlockText) as $offset) {
+            $end = strpos($content, "\n", $offset);
+            $line = substr($content, $offset, $end === false ? null : $end - $offset);
+            preg_match('/^' . self::CONTAINER_PREFIX . '/', $line, $prefix);
+            $markers = strlen($prefix[0] ?? '');
+            $run = self::openerAttributeStart(substr($line, $markers));
+            if ($run !== null) {
+                $runs[$offset + $markers + $run] = $offset + strlen($line);
+            }
+        }
+
+        return $runs;
     }
 
     /**
@@ -348,7 +380,7 @@ final class LineShape
         $depth = substr_count($markers, '>');
         $body = substr($line, strlen($markers));
         $item = preg_match('/^[ \t]*' . self::ITEM_OPENER . '/', $body) === 1;
-        $inside = $this->trackLineBlock($line);
+        $inside = $this->trackLineBlock($line, $offset);
         if ($this->open && $item && $this->interruptsItem($body, $depth)) {
             $this->open = false;
         }
@@ -423,7 +455,7 @@ final class LineShape
         return $rest !== null && strspn($rest, " \t") <= $this->itemColumn;
     }
 
-    private function trackLineBlock(string $line): bool
+    private function trackLineBlock(string $line, int $offset): bool
     {
         if ($this->lineBlock === null) {
             return false;
@@ -431,7 +463,9 @@ final class LineShape
         $block = $this->lineBlock;
         $role = self::lineBlockLine($line, $block['depth'], $block['indent'], $this->blankBody);
         $this->blankBody = trim(self::insideQuotes($line, $block['depth']) ?? '') === '';
-        if ($role !== 'stay') {
+        if ($role === 'stay') {
+            $this->lineBlockText[$offset] = true;
+        } else {
             $this->divs = max(0, $this->divs - $block['counted']);
             $this->lineBlock = null;
         }
