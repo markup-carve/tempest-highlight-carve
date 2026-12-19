@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MarkupCarve\TempestHighlight\Patterns;
 
+use MarkupCarve\TempestHighlight\LineShape;
 use Tempest\Highlight\IsPattern;
 use Tempest\Highlight\Pattern;
 use Tempest\Highlight\PatternTest;
@@ -21,7 +22,7 @@ final readonly class CarveCommentPattern implements Pattern
 
     public function getPattern(): string
     {
-        return '/\\\\.(*SKIP)(*F)|(?:\$\$?|!)?(`+)(?!`)(?:(?!(?<!`)\1(?!`))[^\n])*(?:(?<!`)\1(?!`)|$)(*SKIP)(*F)|(?<match>(?<!\S)%%[^\n]*)/m';
+        return '/\\\\.(*SKIP)(*F)|(?:\$\$?|!)?(?:(?<!`)|(?<=\\\\`))(`++)(?:(?!(?<!`)\1(?!`))[^\n])*(?:(?<!`)\1(?!`)|$)(*SKIP)(*F)|(?<match>(?<!\S)%%[^\n]*)/m';
     }
 
     /**
@@ -31,7 +32,7 @@ final readonly class CarveCommentPattern implements Pattern
     {
         $matches = [];
         $offset = 0;
-        foreach (explode("\n", $content) as $line) {
+        foreach (explode("\n", LineShape::text($content)->view(false)) as $line) {
             $pattern = $this->getPattern();
             if (!preg_match('/^(?:> )*(?:(?:#{1,6}|={1,6}) |\^ )/', $line)) {
                 $pattern = str_replace('|$)', ')', $pattern);

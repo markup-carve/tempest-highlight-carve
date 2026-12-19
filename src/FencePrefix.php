@@ -1,0 +1,79 @@
+<?php
+
+declare(strict_types=1);
+
+namespace MarkupCarve\TempestHighlight;
+
+/**
+ * C2-B-025: each quote must be present, and a line belongs to an item past its marker,
+ * even when it is left of the content on the marker line.
+ */
+final class FencePrefix
+{
+    /**
+     * Minimum indent before each quote, then before the content.
+     *
+     * @var list<int>
+     */
+    private array $columns = [];
+
+    public private(set) int $depth = 0;
+
+    public private(set) int $indent = 0;
+
+    public function __construct(string $prefix, ?ItemColumn $itemColumn = null)
+    {
+        $this->indent = $itemColumn?->depth === 0 ? $itemColumn->column + 1 : 0;
+        $origin = 0;
+        $at = 0;
+        $length = strlen($prefix);
+        while ($at < $length) {
+            $at += strspn($prefix, " \t", $at);
+            if (preg_match('/\G' . LineShape::ITEM_OPENER . '/', $prefix, $marker, 0, $at)) {
+                $this->indent = self::column(substr($prefix, $origin, $at - $origin)) + 1;
+                $at += strlen($marker[0]);
+            } elseif (($prefix[$at] ?? '') === '>') {
+                $this->columns[] = $this->indent;
+                $this->depth++;
+                $this->indent = $itemColumn?->depth === $this->depth ? $itemColumn->column + 1 : 0;
+                $origin = $at += 2;
+            } else {
+                break;
+            }
+        }
+    }
+
+    public static function indentation(string $line): int
+    {
+        return self::column(substr($line, 0, strspn($line, " \t")));
+    }
+
+    private static function column(string $indent): int
+    {
+        if (!str_contains($indent, "\t")) {
+            return strlen($indent);
+        }
+        $column = 0;
+        foreach (str_split($indent) as $char) {
+            $column += $char === "\t" ? 4 - $column % 4 : 1;
+        }
+
+        return $column;
+    }
+
+    public function body(string $line): ?string
+    {
+        $at = 0;
+        foreach ($this->columns as $minimum) {
+            $spaces = strspn($line, " \t", $at);
+            $column = self::column(substr($line, $at, $spaces));
+            $at += $spaces;
+            if ($column < $minimum || !preg_match('/\G>(?: |(?=\r?$))/', $line, $marker, 0, $at)) {
+                return null;
+            }
+            $at += strlen($marker[0]);
+        }
+
+        return substr($line, $at);
+    }
+}

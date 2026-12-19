@@ -189,11 +189,11 @@ final class CarveLanguageTest extends TestCase
         yield 'C2-B-196 a long colon run in a line block with a comment does not warn' => [str_repeat(':', 70000) . " |\n%%%\nx\n%%%\n", 'hl-comment', true];
         yield 'C2-B-196 a shorter run in an unlisted line block leaves the rest to the 0.2.2 scan' => ["# H\n:::: |\n:::\n```foo\n::::\n```\n\n::: |\n```\n::: note\nhello\n:::\n", '<span class="hl-comment">::: note</span>', true];
         yield 'C2-B-123 a percent run inside inline code keeps line-block text' => ["Use `%%%` to hide text.\n\n> ::: |\n> ::: note\n> :::\n", '&gt;</span> ::: note', true];
-        yield 'C2-B-196 a line block with a bare dash line keeps the 0.2.2 colors' => ["::: |\n---\n::: note\n:::\n", '<span class="hl-comment">::: note</span>', true];
+        yield 'C2-B-196 a line block with a bare dash line keeps the next line literal' => ["::: |\n---\n::: note\n:::\n", "\n::: note\n", true];
         yield 'C2-B-196 a comment in an unlisted line block keeps a later code closer' => ["# H\n:::: |\n%%%\nx\n%%%\n:::\n```foo\n::::\n```\n\n::: |\n```\n::: note\nhello\n:::\n", '<span class="hl-comment">::: note</span>', true];
         yield 'C2-B-196 a shorter run behind a shifted quote mark keeps a later code closer' => ["> :::: |\n > :::\n> ```foo\n> ::::\n> ```\n>\n> ::: |\n> ```\n> ::: note\n> hello\n> :::\n", '&gt;</span> <span class="hl-comment">::: note</span>', true];
         yield 'C2-B-232 metadata the scan wrongly opens keeps a later code closer' => [":::\n\n---yaml\n```carve\n---\n\n::: |\n```\n::: note\nhello\n:::\n:::\n", '<span class="hl-comment">::: note</span>', true];
-        yield 'C2-B-196 a line block with a backtick line keeps the 0.2.2 colors' => ["::: |\n```\n::: note\n:::\n", '<span class="hl-comment">::: note</span>', true];
+        yield 'C2-B-196 a line block with a backtick line keeps the next line literal' => ["::: |\n```\n::: note\n:::\n", "\n::: note\n", true];
         yield 'C2-B-196 a comment in an unlisted line block keeps the shorter-run guard' => [" :::: |\n%%%\n%%%\n:::\n```\n::::\n\n---yaml\n```\n\n::: |\n---\n::: note\nhello\n:::\n", "\n<span class=\"hl-comment\">::: note</span>", true];
         yield 'C2-B-072 a comment on a description marker leaves the rest to the 0.2.2 scan' => [":: t\n: %%%\n%%%\n\n---yaml\n%%%\n\n::: |\n---\n::: note\nhello\n:::\n", "\n<span class=\"hl-comment\">::: note</span>", true];
         yield 'C2-B-161 a four-dash line keeps later line-block text' => ["Text\n\n----\n\n> ::: |\n> ::: note\n> :::\n", '&gt;</span> ::: note', true];

@@ -67,6 +67,7 @@ final readonly class CarveSnippetDefinitionPattern implements Pattern
         $matches = array_filter(
             $candidates['match'] ?? [],
             static fn (array $candidate): bool => !$states[$candidate[1]]['lazy']
+                && !$states[$candidate[1]]['lineBlock']
                 && !$states[$candidate[1]]['belowId']
                 && !$states[$candidate[1]]['inDiv'],
         );

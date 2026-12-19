@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MarkupCarve\TempestHighlight\Patterns;
 
+use MarkupCarve\TempestHighlight\LineShape;
 use Tempest\Highlight\IsPattern;
 use Tempest\Highlight\Pattern;
 use Tempest\Highlight\PatternTest;
@@ -20,7 +21,7 @@ final readonly class CarveInlineCodePattern implements Pattern
 
     public function getPattern(): string
     {
-        return '/\\\\.(*SKIP)(*F)|(?<match>(`+)(?!`)(?:(?!(?<!`)\2(?!`))[^\n])*(?:(?<!`)\2(?!`)|$))/m';
+        return '/\\\\.(*SKIP)(*F)|(?<match>(?:(?<!`)|(?<=\\\\`))(`++)(?:(?!(?<!`)\2(?!`))[^\n])*(?:(?<!`)\2(?!`)|$))/m';
     }
 
     /**
@@ -30,9 +31,10 @@ final readonly class CarveInlineCodePattern implements Pattern
     {
         $matches = [];
         $offset = 0;
+        $text = LineShape::text($content)->ends;
         foreach (explode("\n", $content) as $line) {
             $pattern = $this->getPattern();
-            if (!preg_match('/^(?:> )*(?:(?:#{1,6}|={1,6}) |\^ )/', $line)) {
+            if (isset($text[$offset]) || !preg_match('/^(?:> )*(?:(?:#{1,6}|={1,6}) |\^ )/', $line)) {
                 $pattern = str_replace('|$)', ')', $pattern);
             }
             preg_match_all($pattern, $line, $found, PREG_OFFSET_CAPTURE);
