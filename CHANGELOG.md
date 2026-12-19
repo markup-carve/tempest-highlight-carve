@@ -4,6 +4,22 @@ All notable changes to this package are documented here.
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-19
+
+Fence and div openers color the attribute block they end with (Carve 0.2.3), and container-held fences, line blocks and lazy lines follow the 0.2.3 engines.
+
+### Fixes
+
+- Fence and div openers behind quote and list markers are highlighted, a quote or list marker directly below paragraph text stays text, and auto-numbered, letter, roman and task items hold fences (#46).
+- A line block opens behind any container and ends with it, its body opens no code fence, and a metadata block after a list-held fence is recognized again (#46).
+- A line with inline code such as ```` ```foo``` bar ```` is no longer painted as a fence (#46).
+
+### Improvements
+
+- The attribute block at the end of a code fence or div opener, as in ```` ```php {.x} ```` and `::: note {#tip}`, is highlighted as an attribute (#43).
+
+**Full Changelog**: https://github.com/markup-carve/tempest-highlight-carve/compare/0.2.1...0.2.2
+
 ## [0.2.1] - 2026-12-12
 
 ### Fixes
