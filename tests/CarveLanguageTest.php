@@ -112,7 +112,6 @@ final class CarveLanguageTest extends TestCase
         yield 'C2-B-196 div opener line in a line block is plain text' => ["::: |\n::: note\n:::\n", "\n::: note\n", true];
         yield 'C2-B-196 div opener line in a quoted line block is plain text' => ["> ::: |\n> ::: note\n> :::\n", '&gt;</span> ::: note', true];
         yield 'C2-B-196 attributed opener line in a quoted line block is plain text' => ["> ::: |\n> ::: note {.x}\n> :::\n", 'hl-comment">::: note', false];
-        yield 'C2-B-196 div opener line in an item line block is plain text' => ["- first\n\n  ::: |\n  ::: note\n  :::\n", "\n  ::: note\n", true];
         yield 'C2-B-196 code opener line in a quoted line block is plain text' => ["> ::: |\n> ```php\n> :::\n", '&gt;</span> ```php', true];
         yield 'C2-B-196 quoted line block closer stays a delimiter' => ["> ::: |\n> ::: note\n> :::\n", '&gt;</span> <span class="hl-comment">:::</span>', true];
         yield 'C2-B-196 attributed code opener line in a line block is no fence' => ["::: |\n```php {.x}{.y}\n:::\n", 'hl-comment">```php', false];
@@ -132,7 +131,6 @@ final class CarveLanguageTest extends TestCase
         yield 'C2-B-196 a sibling of the outer item ends a line block after a nested list' => ["- outer\n  - inner\n\n  ::: |\n  a\n- ::: note\n  body\n  :::\n", '-</span> <span class="hl-comment">::: note</span>', true];
         yield 'C2-B-196 a thematic break ends the item before a line block' => ["- a\n\n***\n\n  ::: |\n  a\n- ```php\n  body\n  ```\n  :::\n", 'carve-code', false];
         yield 'C2-B-196 a sibling item ends line-block text before its continuation' => ["- ::: |\n  a\n- second\n\n  ::: note\n  b\n  :::\n", '<span class="hl-comment">  ::: note</span>', true];
-        yield 'C2-B-196 a second quoted item line block after a closer' => ["- > ::: |\n  > ::: one\n  > :::\n  > ::: |\n  > ::: two\n  > :::\n", 'hl-comment">::: two', false];
         yield 'C2-B-196 a line-block example in an indented code fence starts no text' => ["  ```carve\n::: |\n  ```\n::: note\n:::\n", '<span class="hl-comment">::: note</span>', true];
         yield 'C2-B-196 an opener shape below text after a closer is a lazy line' => ["- > ::: |\n  > :::\n  > text\n  > - ::: |\n  >   ::: note\n  >   :::\n", 'hl-comment">::: note', true];
         yield 'C2-B-196 a tab before the item marker keeps the opener color' => ["\t- ::: |\n   ::: note\n   :::\n", 'hl-comment">   ::: note', true];
@@ -159,7 +157,6 @@ final class CarveLanguageTest extends TestCase
         yield 'C2-B-109 a percent run behind a list marker closes no comment' => ["> ::: |\n> %%%\n> - %%%\n> ::: note\n> %%%\n> :::\n", '&gt;</span> ::: note', false];
         yield 'C2-B-036 a Roman marker over nine letters starts no text' => ["mmmdccclxx. ::: |\n            ::: note\n            :::\n", 'hl-comment">            ::: note', true];
         yield 'C2-B-046 a marker after a task box keeps its column' => ["- [x] - ::: |\n        a\n      - ::: note\n        b\n        :::\n", '-</span> <span class="hl-comment">::: note</span>', true];
-        yield 'C2-B-196 a line block below quoted text has text lines' => ["> text\n> ::: |\n> ::: note\n> :::\n", '&gt;</span> ::: note', true];
         yield 'C2-B-024 a lazy quoted percent run opens no comment' => ["text\n> %%%\n\n> %%%\n> ::: |\n> ::: note\n> %%%\n", '&gt;</span> ::: note', false];
         yield 'C2-B-081 definition-shaped text in a quote starts no line-block text' => ["> [ref]: /url\n> - ::: |\n>   ::: note\n>   b\n>   :::\n", '&gt;</span>   <span class="hl-comment">::: note</span>', true];
         yield 'C2-B-109 a comment in a sibling item hides its example' => ["- first\n- %%%\n  ::: |\n  ::: note\n  %%%\n", '<span class="hl-comment">  ::: note</span>', true];

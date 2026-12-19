@@ -52,8 +52,10 @@ final class FenceTracker
      */
     private function settle(string $line): void
     {
+        preg_match('/^(?:[ \t]*>[ \t]?)*/', $line, $quotes);
+        $available = substr_count($quotes[0] ?? '', '>');
         foreach (array_keys($this->released) as $depth) {
-            if ($depth > 0 && LineShape::insideQuotes($line, $depth) === null) {
+            if ($depth > $available) {
                 unset($this->released[$depth]);
             }
         }
