@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace MarkupCarve\TempestHighlight\Patterns;
 
-use MarkupCarve\TempestHighlight\LineShape;
 use MarkupCarve\TempestHighlight\Tokens\CarveCodeTokenType;
 use Tempest\Highlight\Pattern;
 use Tempest\Highlight\PatternTest;
@@ -18,7 +17,7 @@ use Tempest\Highlight\Tokens\TokenType;
  * token and ends where a row drops one of the opener's `>` markers. Only a
  * closer at the opener's column closes it; a row left of that column ends the
  * holding item, and with it the fence. An
- * unprefixed `csv` or `tsv` body, also behind opener attributes, is left to its injection, and a backtick line
+ * unprefixed `csv` or `tsv` body is left to its injection, and a backtick line
  * inside a `%%%` comment opens nothing.
  */
 #[PatternTest(input: '```
@@ -36,7 +35,7 @@ final readonly class CarveCodeBodyPattern implements Pattern
     /**
      * Info strings whose body `DelimitedFenceInjection` highlights instead.
      */
-    private const string INJECTED = '/^(?:csv|tsv)(?: *(?:' . LineShape::ATTRIBUTE_BLOCK . ')+)?[ \t]*\r?$/';
+    private const string INJECTED = '/^(?:csv|tsv)[ \t]*\r?$/';
 
     private const string COMMENT_FENCE = '/^[ \t]*(%{3,})[ \t]*\r?$/';
 
