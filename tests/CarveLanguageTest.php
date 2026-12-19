@@ -177,6 +177,9 @@ final class CarveLanguageTest extends TestCase
         yield 'C2-B-109 an item-held comment in a quote stops line-block text' => ["> - %%%\n>   %%%\n> %%%\n>\n> ::: |\n> ::: note\n> %%%\n", '&gt;</span> ::: note', false];
         yield 'C2-B-109 a code fence inside a quoted comment stops line-block text' => ["> %%%\n> ```php\n> %%%\n> ```\n> %%%\n>\n> ::: |\n> ```\n> ::: note\n> :::\n", '&gt;</span> <span class="hl-comment">::: note</span>', true];
         yield 'C2-B-196 a line that leaves a quoted line block can open a new one' => ["> ::: |\n> plain\n>\n::: |\n::: note\n:::\n", "\n::: note\n", true];
+        yield 'C2-B-109 an over-indented fence closer leaves later code to the 0.2.2 scan' => ["```\n  ```\n\n```\n\n::: |\n```\n\n::: note\nx\n:::\n", '<span class="hl-comment">::: note</span>', true];
+        yield 'C2-B-196 a fence behind a BOM leaves later code to the 0.2.2 scan' => ["\u{FEFF}```carve\n\n::: |\n```\n\n::: note\nx\n:::\n", '<span class="hl-comment">::: note</span>', true];
+        yield 'C2-B-123 a comment inside a line block keeps the lines after it text' => ["::: |\n::: note\n%%%\nhidden\n%%%\n::: note\n:::\n", '<span class="hl-comment">::: note</span>', false];
         yield 'C2-B-196 line block closer stays a delimiter' => ["::: |\na\n:::\n", "\n<span class=\"hl-comment\">:::</span>", true];
         yield 'C2-B-196 lazy line in an item line block' => ["- first\n\n  ::: |\n  a\nb\n  :::\n\n::: note {.x}\n", 'hl-comment">::: note</span> <span class="hl-attribute">{.x}</span>', true];
         yield 'C2-B-196 backtick run in a line block opens no fence' => ["::: |\n```php\nx\n:::\n", 'carve-code', false];

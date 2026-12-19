@@ -35,12 +35,15 @@ final class LineBlockText
     private bool $stopped = false;
 
     /**
-     * Reads a line the scan placed in a code, comment or metadata body.
+     * Reads a line the scan placed in a code, comment or metadata body. A comment does not end a line block
+     * (C2-B-123), and no code fence opens inside one, so only a metadata body ends the open block.
      */
-    public function opaque(): void
+    public function opaque(bool $metadata): void
     {
-        $this->block = null;
-        $this->active = $this->stopped;
+        if ($metadata) {
+            $this->block = null;
+        }
+        $this->active = $this->stopped || $this->block !== null;
     }
 
     /**
@@ -54,8 +57,8 @@ final class LineBlockText
         if ($this->stopped) {
             return;
         }
-        // Only a bare run at column zero is a comment the fence tracker reads.
-        if ($unsure || (str_contains($line, '%%%') && preg_match('/^%{3,}[ \t]*\r?$/', $line) !== 1)) {
+        // Only a bare run at column zero is a comment the fence tracker reads; the fence tracker misses a fence behind a BOM.
+        if ($unsure || ($above === null && str_starts_with($line, "\xEF\xBB\xBF")) || (str_contains($line, '%%%') && preg_match('/^%{3,}[ \t]*\r?$/', $line) !== 1)) {
             $this->stopped = $this->active = true;
             $this->block = null;
 

@@ -338,7 +338,7 @@ final class LineShape
     private function readLine(string $line, int $row, int $offset): void
     {
         if ($this->payload || $this->fences->consume($line, $offset)) {
-            $this->text->opaque();
+            $this->text->opaque($this->payload);
             $this->above = $line;
             $this->lines[$offset] = ['lazy' => false, 'lineBlock' => false, 'inDiv' => $this->divs > 0, 'belowId' => false, 'meta' => false, 'opaque' => true, 'continues' => false];
             $this->blankAbove = !$this->payload && trim($line) === '';
@@ -351,14 +351,14 @@ final class LineShape
             $this->headingPrefix = null;
             $this->payload = true;
             $this->open = $this->pendingId = $this->pendingAttributes = false;
-            $this->text->opaque();
+            $this->text->opaque(true);
             $this->above = $line;
 
             return;
         }
         $this->stays = $this->opened = false;
         $this->readBlock($line, $offset);
-        if ($this->opened || $this->text->active || str_contains($line, '%%%') || $this->fences->released) {
+        if ($this->opened || $this->text->active || $this->above === null || str_contains($line, '%%%') || $this->fences->released) {
             $this->text->read($line, $offset, $this->stays, $this->opened, $this->fences->released, $this->above);
         }
         $this->above = $line;

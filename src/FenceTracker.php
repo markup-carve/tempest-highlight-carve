@@ -24,7 +24,7 @@ final class FenceTracker
     public private(set) array $inert = [];
 
     /**
-     * Whether a code fence was ever released by a dedent, a guess the scan cannot confirm.
+     * Whether the scan ever guessed where a code fence ends: a dedent released it, or a closer at another column did not.
      */
     public private(set) bool $released = false;
 
@@ -67,6 +67,8 @@ final class FenceTracker
         if ($column === $this->indent && preg_match('/^`{' . strlen((string)$this->fence) . ',}[ \t]*\r?$/', substr($rest, $column))) {
             $this->fence = null;
         } elseif (!$this->injected && trim($rest) !== '') {
+            // A closer at another column may still end the fence (C2-B-109); the scan keeps it as code.
+            $this->released = $this->released || preg_match('/^`{' . strlen((string)$this->fence) . ',}[ \t]*\r?$/', ltrim($rest, " \t")) === 1;
             $this->matches[] = [rtrim($rest, "\r"), $offset + strlen($line) - strlen($rest)];
         }
 
