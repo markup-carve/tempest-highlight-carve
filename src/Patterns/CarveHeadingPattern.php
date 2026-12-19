@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MarkupCarve\TempestHighlight\Patterns;
 
+use MarkupCarve\TempestHighlight\LineShape;
 use Tempest\Highlight\IsPattern;
 use Tempest\Highlight\Pattern;
 use Tempest\Highlight\PatternTest;
@@ -30,21 +31,18 @@ final readonly class CarveHeadingPattern implements Pattern
      */
     public function match(string $content): array
     {
-        preg_match_all('/^(?:> )*(?:#{1,6}|={1,6}) +(?![ \t]*$)[^\n]+/m', $content, $headings, PREG_OFFSET_CAPTURE);
+        preg_match_all('/^(' . LineShape::CONTAINER_PREFIX . '[ \t]*)(?:#{1,6}|={1,6}) +(?![ \t]*$)[^\n]+/m', $content, $headings, PREG_OFFSET_CAPTURE);
+        $states = LineShape::states($content);
         $matches = [];
-        foreach ($headings[0] as [$heading, $offset]) {
-            $before = substr($content, 0, $offset);
-            if ($offset > 0 && preg_match('/[^\n]\n\\z/', $before)) {
-                $prior = substr($before, 0, -1);
-                $break = strrpos($prior, "\n");
-                $previous = substr($prior, $break === false ? 0 : $break + 1);
-                if (!preg_match('/^[ \t]*(?:(?:#{1,6}|={1,6}) |(?:`{3,}|:{3,}|%{3,}|\\*{3,})[ \t]*$|\\|.*\\|[ \t]*$)/', $previous)) {
-                    continue;
-                }
+        $covered = 0;
+        foreach ($headings[0] as $index => [$heading, $offset]) {
+            if ($offset < $covered || $states[$offset]['lazy'] || $states[$offset]['opaque'] || $states[$offset]['lineBlock']) {
+                continue;
             }
-            $prefix = substr($heading, 0, strspn($heading, '> '));
+            $prefix = (string)preg_replace('/[^> \t]/', ' ', $headings[1][$index][0]);
             array_push($matches, ...self::segments($heading, $offset, strlen($prefix)));
-            array_push($matches, ...self::continuation($content, $offset + strlen($heading), $prefix));
+            $covered = $offset + strlen($heading);
+            array_push($matches, ...self::continuation($content, $covered, $prefix));
         }
 
         return ['match' => $matches];
@@ -56,9 +54,10 @@ final readonly class CarveHeadingPattern implements Pattern
      *
      * @return list<array{string, int}>
      */
-    private static function continuation(string $content, int $end, string $prefix): array
+    private static function continuation(string $content, int &$covered, string $prefix): array
     {
         $matches = [];
+        $end = $covered;
         $length = strlen($content);
         while ($end < $length && $content[$end] === "\n") {
             $start = $end + 1;
@@ -75,6 +74,7 @@ final readonly class CarveHeadingPattern implements Pattern
             if (preg_match('/^%%(?!%)/', $rest) === 1) {
                 continue;
             }
+            $covered = $end;
             array_push($matches, ...self::segments($line, $start, strlen($line) - strlen($rest)));
         }
 

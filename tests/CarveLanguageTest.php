@@ -30,6 +30,12 @@ final class CarveLanguageTest extends TestCase
         yield 'lazy item below quote' => ["> q\n- ```php\n  QQ", 'carve-code', false];
         yield 'repeated lazy quote in div' => ["::: note\ntext\n> lazy\n> ```php\n> QQ\n:::", 'carve-code', false];
         yield 'existing quote fence interrupts' => ["> q\n> ```php\n> QQ", 'carve-code">QQ</span>', true];
+        yield 'lazy quote leaf' => ["text\n> ::embed[x]", 'hl-keyword', false];
+        yield 'lazy quote heading' => ["text\n> # H", 'hl-keyword', false];
+        yield 'escaped quote before lazy heading' => ["\\> text\n> = H", 'hl-keyword', false];
+        yield 'lazy heading keeps paragraph open' => ["text\n> # H\n> ::embed[x]", 'hl-keyword', false];
+        yield 'sibling item heading' => ["- a\n- # H", 'hl-keyword"># H</span>', true];
+        yield 'nested quote item leaf' => ["> - a\n>   - ::embed[x]", 'hl-keyword">::embed[</span>', true];
         yield 'U-001 lazy heading' => ["text\n# Heading\n", 'hl-keyword', false];
         yield 'U-014 removed plus attachment' => ["- first\n+\n> note\n", 'hl-property">+</span>', false];
         yield 'U-031 one-line attribute' => ["{.note}\nParagraph.\n", 'hl-attribute', true];
