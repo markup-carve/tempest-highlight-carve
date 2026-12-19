@@ -187,6 +187,9 @@ final class CarveLanguageTest extends TestCase
         yield 'C2-B-123 an indented closer inside an open comment leaves the rest to the 0.2.2 scan' => ["::: |\n%%%\n  :::\n%%% hi\n%%%\n::: note\nhello\n:::\n", '<span class="hl-comment">::: note</span>', true];
         yield 'C2-B-196 a fence line in a line block the scan cannot place leaves the rest to the 0.2.2 scan' => ["- first\n\n  > ::: |\n> ```carve\n> :::\n>\n> ::: |\n> ```\n> ::: note\n> hello\n> :::\n", '&gt;</span> <span class="hl-comment">::: note</span>', true];
         yield 'C2-B-196 a long colon run in a line block with a comment does not warn' => [str_repeat(':', 70000) . " |\n%%%\nx\n%%%\n", 'hl-comment', true];
+        yield 'C2-B-196 a shorter run in an unlisted line block leaves the rest to the 0.2.2 scan' => ["# H\n:::: |\n:::\n```foo\n::::\n```\n\n::: |\n```\n::: note\nhello\n:::\n", '<span class="hl-comment">::: note</span>', true];
+        yield 'C2-B-123 a percent run inside inline code keeps line-block text' => ["Use `%%%` to hide text.\n\n> ::: |\n> ::: note\n> :::\n", '&gt;</span> ::: note', true];
+        yield 'C2-B-196 a dash run in a line block is text and keeps the block listed' => ["::: |\n---\n::: note\n:::\n", "\n::: note\n", true];
         yield 'C2-B-196 line block closer stays a delimiter' => ["::: |\na\n:::\n", "\n<span class=\"hl-comment\">:::</span>", true];
         yield 'C2-B-196 lazy line in an item line block' => ["- first\n\n  ::: |\n  a\nb\n  :::\n\n::: note {.x}\n", 'hl-comment">::: note</span> <span class="hl-attribute">{.x}</span>', true];
         yield 'C2-B-196 backtick run in a line block opens no fence' => ["::: |\n```php\nx\n:::\n", 'carve-code', false];

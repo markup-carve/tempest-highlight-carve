@@ -32,6 +32,11 @@ final class LineBlockText
      */
     private ?array $block = null;
 
+    /**
+     * The colon run of an open line block that is not listed, or null.
+     */
+    private ?int $shadow = null;
+
     private bool $stopped = false;
 
     /**
@@ -60,9 +65,7 @@ final class LineBlockText
         if ($this->stopped) {
             return;
         }
-        // Only a bare run at column zero is a comment the fence tracker reads; the fence tracker misses a fence behind a BOM.
-        // A `---` line the scan did not take as metadata may still open some (C2-B-232).
-        if ($unsure || str_starts_with($line, '---') || ($above === null && str_starts_with($line, "\xEF\xBB\xBF")) || (str_contains($line, '%%%') && preg_match('/^%{3,}[ \t]*\r?$/', $line) !== 1)) {
+        if ($unsure || $this->doubtful($line, $stays, $above)) {
             $this->stop();
 
             return;
@@ -70,25 +73,61 @@ final class LineBlockText
         if ($this->block !== null) {
             $this->readBody($line, $offset, $stays);
         }
-        if ($this->stopped) {
-            return;
+        if (!$this->stopped && $this->block === null) {
+            $this->readOutside($line, $stays, $opens, $above);
         }
-        // The fence tracker opens no fence in a line block, so one the scan holds that is not listed here may hide code.
-        if ($this->block === null && $stays && str_contains($line, '```')) {
+    }
+
+    /**
+     * Whether `$line` may open a block the scan does not track.
+     */
+    private function doubtful(string $line, bool $stays, ?string $above): bool
+    {
+        // The fence tracker misses a fence behind a BOM.
+        if ($above === null && str_starts_with($line, "\xEF\xBB\xBF")) {
+            return true;
+        }
+        // Only a bare run at column zero is a comment the fence tracker reads.
+        if (str_contains($line, '%%%') && preg_match('/^' . LineShape::CONTAINER_PREFIX . '[ \t]*%{3,}/', $line) === 1 && preg_match('/^%{3,}[ \t]*\r?$/', $line) !== 1) {
+            return true;
+        }
+
+        // A `---` line the scan did not take as metadata may still open some (C2-B-232); a listed block holds it as text.
+        return str_starts_with($line, '---') && ($this->block === null || $this->block[0] !== '' || !$stays);
+    }
+
+    /**
+     * Reads a line outside listed blocks, where an unlisted line block only matters for the colon run that ends it.
+     */
+    private function readOutside(string $line, bool $stays, bool $opens, ?string $above): void
+    {
+        // The scan ends a line block on any bare run, even one shorter than the opener's.
+        if ($this->shadow !== null && preg_match('/^[^:]*?(:{3,})[ \t]*\r?$/', $line, $run) === 1 && strlen($run[1]) < $this->shadow) {
             $this->stop();
 
             return;
         }
-        if ($this->block === null && $opens && self::blank($above) && preg_match('/^((?:> )*)(:{3,}) +\|/', $line, $opener) === 1) {
-            $this->block = [$opener[1], strlen($opener[2])];
+        // The fence tracker opens no fence in a line block, so one the scan holds that is not listed here may hide code.
+        if ($stays && str_contains($line, '```')) {
+            $this->stop();
+
+            return;
         }
-        $this->active = $this->block !== null;
+        if (!$stays) {
+            $this->shadow = null;
+        }
+        if ($opens && preg_match('/^((?:> )*)(:{3,}) +\|/', $line, $opener) === 1 && self::blank($above)) {
+            $this->block = [$opener[1], strlen($opener[2])];
+        } elseif ($opens && preg_match('/(:{3,}) +\|/', $line, $opener) === 1) {
+            $this->shadow = strlen($opener[1]);
+        }
+        $this->active = $this->block !== null || $this->shadow !== null;
     }
 
     private function stop(): void
     {
         $this->stopped = $this->active = true;
-        $this->block = null;
+        $this->block = $this->shadow = null;
     }
 
     private function readBody(string $line, int $offset, bool $stays): void
@@ -110,6 +149,7 @@ final class LineBlockText
             $rest = '';
         }
         if (!$stays || $rest === null) {
+            $this->shadow = $stays ? $run : null;
             $this->block = null;
         } elseif (trim($rest) !== '') {
             $this->offsets[$offset] = true;

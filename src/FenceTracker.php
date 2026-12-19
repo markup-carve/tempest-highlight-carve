@@ -68,7 +68,9 @@ final class FenceTracker
             $this->fence = null;
         } elseif (trim($rest) !== '') {
             // A closer at another column may still end the fence (C2-B-109); the scan keeps it as code.
-            $this->released = $this->released || preg_match('/^`{' . strlen((string)$this->fence) . ',}[ \t]*\r?$/', ltrim($rest, " \t")) === 1;
+            $text = ltrim($rest, " \t");
+            $run = strspn($text, '`');
+            $this->released = $this->released || ($run >= strlen((string)$this->fence) && trim(substr($text, $run)) === '');
             if ($this->injected) {
                 return true;
             }
