@@ -191,6 +191,11 @@ final class LineShape
 
     private bool $shapeClosed = false;
 
+    /**
+     * Whether a quoted `%%%` comment block is open; the fence tracker reads only unquoted ones.
+     */
+    private bool $quotedComment = false;
+
     private FenceTracker $fences;
 
     private bool $open = false;
@@ -355,6 +360,9 @@ final class LineShape
             $this->open = $this->pendingId = $this->pendingAttributes = false;
 
             return;
+        }
+        if (preg_match('/^(?:[ \t]*>[ \t]?)+[ \t]*%{3,}[ \t]*\r?$/', $line) === 1) {
+            $this->quotedComment = !$this->quotedComment;
         }
         $this->readBlock($line, $offset);
     }
@@ -525,17 +533,36 @@ final class LineShape
         preg_match_all('/\G(?:(?<quote>[ \t]*>[ \t]?)|[ \t]*+' . self::ITEM_OPENER . ')/', $prefix[0] ?? '', $tokens, PREG_SET_ORDER);
         $quotes = [];
         $width = 0;
+        $item = null;
         foreach ($tokens as $token) {
             if (($token['quote'] ?? '') !== '') {
                 $quotes[] = $width + strspn($token[0], " \t");
                 $width = 0;
+                $item = null;
+            } elseif (self::uncertainItem($token[0], $item)) {
+                return null;
             } else {
-                $width += strlen($token[0]);
+                // A task item's body column is that of its list marker, not behind the box.
+                $width += str_contains($token[0], '[') ? strspn($token[0], " \t") + 2 : strlen($token[0]);
+                $item = trim($token[0]);
             }
         }
         $consumed = strlen(implode('', array_column($tokens, 0)));
 
         return ['quotes' => $quotes, 'indent' => $width + strlen($prefix[0] ?? '') - $consumed];
+    }
+
+    /**
+     * Item markers the scan may misread: a task box not behind one space (C2-B-046), and an auto-number marker
+     * next to another item marker, which is paragraph text (C2-B-043).
+     */
+    private static function uncertainItem(string $token, ?string $previous): bool
+    {
+        if (str_contains($token, '[') && preg_match('/^[ \t]*(?:[-*] \[[ xX]\] |\[\^)/', $token) !== 1) {
+            return true;
+        }
+
+        return $previous !== null && ($previous === '.' || trim($token) === '.');
     }
 
     private function trackDiv(string $line, string $body): void
@@ -550,7 +577,7 @@ final class LineShape
         $opener = self::lineBlockOpener($line);
         if ($opener !== null) {
             // An opener on a line that left a code fence by its indent alone may still be code.
-            $this->textShape = $this->fences->released ? null : self::textShape($line);
+            $this->textShape = $this->fences->released || $this->quotedComment ? null : self::textShape($line);
             $this->shapeClosed = false;
             $this->lineBlock = $opener + ['counted' => $counted];
             $this->blankBody = false;

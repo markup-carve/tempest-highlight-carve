@@ -24,7 +24,8 @@ final class FenceTracker
     public private(set) array $inert = [];
 
     /**
-     * Whether the last line consumed released a code fence by its indent, a guess the scan cannot confirm.
+     * Whether a code fence was released by an indent alone, a guess the scan cannot confirm, and no closer-shaped
+     * backtick line has passed since.
      */
     public private(set) bool $released = false;
 
@@ -40,7 +41,9 @@ final class FenceTracker
 
     public function consume(string $line, int $offset): bool
     {
-        $this->released = false;
+        if ($this->released && preg_match('/^[ \t>]*`{3,}[ \t]*\r?$/', $line) === 1) {
+            $this->released = false;
+        }
         if ($this->comment !== null) {
             if (preg_match(self::COMMENT_FENCE, $line, $match) && strlen($match[1]) >= strlen($this->comment)) {
                 $this->comment = null;
