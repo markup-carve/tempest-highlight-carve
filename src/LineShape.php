@@ -192,9 +192,16 @@ final class LineShape
     private bool $shapeClosed = false;
 
     /**
-     * Whether a quoted `%%%` comment block is open; the fence tracker reads only unquoted ones.
+     * The percent run of an open quoted `%%%` comment block, or null; the fence tracker reads only unquoted ones.
      */
-    private bool $quotedComment = false;
+    private ?string $quotedComment = null;
+
+    /**
+     * Whether the line above was paragraph or line-block text, below which an opener shape can be a lazy line.
+     */
+    private bool $openAbove = false;
+
+    private bool $bodyAbove = false;
 
     private FenceTracker $fences;
 
@@ -346,6 +353,8 @@ final class LineShape
 
     private function readLine(string $line, int $row, int $offset): void
     {
+        $this->openAbove = $this->open || $this->bodyAbove;
+        $this->bodyAbove = false;
         if ($this->payload || $this->fences->consume($line, $offset)) {
             $this->lines[$offset] = ['lazy' => false, 'lineBlock' => false, 'inDiv' => $this->divs > 0, 'belowId' => false, 'meta' => false, 'opaque' => true, 'continues' => false];
             $this->blankAbove = !$this->payload && trim($line) === '';
@@ -361,9 +370,7 @@ final class LineShape
 
             return;
         }
-        if (preg_match('/^(?:[ \t]*>[ \t]?)+[ \t]*%{3,}[ \t]*\r?$/', $line) === 1) {
-            $this->quotedComment = !$this->quotedComment;
-        }
+        $this->trackQuotedComment($line);
         $this->readBlock($line, $offset);
     }
 
@@ -458,6 +465,7 @@ final class LineShape
         $role = self::lineBlockLine($line, $block['depth'], $block['indent'], $this->blankBody);
         $this->blankBody = trim(self::insideQuotes($line, $block['depth']) ?? '') === '';
         $this->markText($line, $offset, $role === 'stay');
+        $this->bodyAbove = $role === 'stay' && !$this->blankBody;
         if ($role !== 'stay') {
             $this->divs = max(0, $this->divs - $block['counted']);
             $this->lineBlock = null;
@@ -553,16 +561,28 @@ final class LineShape
     }
 
     /**
-     * Item markers the scan may misread: a task box not behind one space (C2-B-046), and an auto-number marker
-     * next to another item marker, which is paragraph text (C2-B-043).
+     * Item markers the scan may misread: a footnote label, which defines a footnote only outside containers
+     * (C2-B-081), a task box not behind one space (C2-B-046), and an auto-number marker next to another item
+     * marker, which is paragraph text (C2-B-043).
      */
     private static function uncertainItem(string $token, ?string $previous): bool
     {
-        if (str_contains($token, '[') && preg_match('/^[ \t]*(?:[-*] \[[ xX]\] |\[\^)/', $token) !== 1) {
+        if (str_contains($token, '[') && preg_match('/^[ \t]*[-*] \[[ xX]\] /', $token) !== 1) {
             return true;
         }
 
         return $previous !== null && ($previous === '.' || trim($token) === '.');
+    }
+
+    private function trackQuotedComment(string $line): void
+    {
+        if ($this->quotedComment === null) {
+            if (preg_match('/^(?:[ \t]*>[ \t]?)+[ \t]*(%{3,})/', $line, $match) === 1) {
+                $this->quotedComment = $match[1];
+            }
+        } elseif (preg_match('/^(?:[ \t]*>[ \t]?)+[ \t]*(%{3,})[ \t]*\r?$/', $line, $match) === 1 && strlen($match[1]) >= strlen($this->quotedComment)) {
+            $this->quotedComment = null;
+        }
     }
 
     private function trackDiv(string $line, string $body): void
@@ -577,7 +597,9 @@ final class LineShape
         $opener = self::lineBlockOpener($line);
         if ($opener !== null) {
             // An opener on a line that left a code fence by its indent alone may still be code.
-            $this->textShape = $this->fences->released || $this->quotedComment ? null : self::textShape($line);
+            // So may one in a quoted comment, or one below paragraph text, which can be a lazy line (C2-B-235).
+            $unsure = $this->fences->released() || $this->quotedComment !== null || $this->openAbove;
+            $this->textShape = $unsure ? null : self::textShape($line);
             $this->shapeClosed = false;
             $this->lineBlock = $opener + ['counted' => $counted];
             $this->blankBody = false;

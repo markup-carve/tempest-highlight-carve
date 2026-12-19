@@ -24,10 +24,10 @@ final class FenceTracker
     public private(set) array $inert = [];
 
     /**
-     * Whether a code fence was released by an indent alone, a guess the scan cannot confirm, and no closer-shaped
-     * backtick line has passed since.
+     * The backtick count of a code fence released by an indent alone, a guess the scan cannot confirm, until a
+     * backtick line that could close it passes; 0 where none.
      */
-    public private(set) bool $released = false;
+    private int $releasedWidth = 0;
 
     private ?string $fence = null;
 
@@ -39,10 +39,15 @@ final class FenceTracker
 
     private ?string $comment = null;
 
+    public function released(): bool
+    {
+        return $this->releasedWidth > 0;
+    }
+
     public function consume(string $line, int $offset): bool
     {
-        if ($this->released && preg_match('/^[ \t>]*`{3,}[ \t]*\r?$/', $line) === 1) {
-            $this->released = false;
+        if ($this->releasedWidth > 0 && preg_match('/^[ \t>]*`{' . $this->releasedWidth . ',}[ \t]*\r?$/', $line) === 1) {
+            $this->releasedWidth = 0;
         }
         if ($this->comment !== null) {
             if (preg_match(self::COMMENT_FENCE, $line, $match) && strlen($match[1]) >= strlen($this->comment)) {
@@ -62,8 +67,8 @@ final class FenceTracker
         $column = $rest === null ? 0 : strspn($rest, " \t");
         if ($rest === null || (trim($rest) !== '' && $column < $this->indent)) {
             // The quote or item ended. Reconsider this line outside the fence.
+            $this->releasedWidth = strlen((string)$this->fence);
             $this->fence = null;
-            $this->released = true;
 
             return false;
         }

@@ -140,6 +140,11 @@ final class CarveLanguageTest extends TestCase
         yield 'C2-B-196 a line-block example in a quoted comment starts no text' => ["> %%%\n> ::: |\n> %%%\n> ::: note\n> x\n> :::\n", '&gt;</span> <span class="hl-comment">::: note</span>', true];
         yield 'C2-B-043 auto-number markers in a row start no line-block text' => [". . ::: |\n    ::: note\n    x\n    :::\n", 'hl-comment">    ::: note', true];
         yield 'C2-B-046 a loose task box starts no line-block text' => ["-  [x] ::: |\n       ::: note\n       :::\n", 'hl-comment">       ::: note', true];
+        yield 'C2-B-108 a line-block example in a quoted comment with text starts no text' => ["> %%% hidden\n> ::: |\n> %%%\n> ::: note\n> x\n> :::\n", '&gt;</span> <span class="hl-comment">::: note</span>', true];
+        yield 'C2-B-196 a shorter backtick run keeps a released fence unsure' => ["  ````carve\nhello\n```php\n```\n::: |\n  ````\n::: note\nx\n:::\n", '<span class="hl-comment">::: note</span>', true];
+        yield 'C2-B-081 a footnote label in a quote starts no line-block text' => ["> [^n]: ::: |\n>       ::: note\n>       x\n>       :::\n", '&gt;</span>       <span class="hl-comment">::: note', true];
+        yield 'C2-B-235 a lazy item opener in a div starts no line-block text' => ["- ::: outer\n  text\n  - ::: |\n    ::: note\n    x\n    :::\n  :::\n", 'hl-comment">    ::: note', true];
+        yield 'C2-B-024 an opener shape below line-block text is a lazy line' => ["> ::: |\n> - ::: note\n> - - item\n1. ::: |\n    ::: note {.x}\n", 'hl-comment">    ::: note', true];
         yield 'C2-B-196 line block closer stays a delimiter' => ["::: |\na\n:::\n", "\n<span class=\"hl-comment\">:::</span>", true];
         yield 'C2-B-196 lazy line in an item line block' => ["- first\n\n  ::: |\n  a\nb\n  :::\n\n::: note {.x}\n", 'hl-comment">::: note</span> <span class="hl-attribute">{.x}</span>', true];
         yield 'C2-B-196 backtick run in a line block opens no fence' => ["::: |\n```php\nx\n:::\n", 'carve-code', false];
