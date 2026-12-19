@@ -358,7 +358,7 @@ final class LineShape
         }
         $this->stays = $this->opened = false;
         $this->readBlock($line, $offset);
-        if ($this->opened || $this->text->active || $this->above === null || str_contains($line, '%%%') || str_starts_with($line, '---') || $this->fences->released) {
+        if ($this->opened || $this->text->active || $this->above === null || str_contains($line, '%%%') || str_starts_with($line, '---') || ($this->stays && str_contains($line, '```')) || $this->fences->released) {
             $this->text->read($line, $offset, $this->stays, $this->opened, $this->fences->released, $this->above);
         }
         $this->above = $line;

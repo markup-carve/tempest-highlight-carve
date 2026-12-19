@@ -42,10 +42,9 @@ final class LineBlockText
     {
         if ($metadata) {
             $this->block = null;
-        } elseif ($this->block !== null && preg_match('/^' . preg_quote($this->block[0], '/') . ':{' . $this->block[1] . ',}[ \t]*\r?$/', $line) === 1) {
+        } elseif ($this->block !== null && self::colonRun($line, $this->block[0]) !== null) {
             // The block may end inside a comment run the scan still reads as open.
-            $this->stopped = true;
-            $this->block = null;
+            $this->stop();
         }
         $this->active = $this->stopped || $this->block !== null;
     }
@@ -64,13 +63,21 @@ final class LineBlockText
         // Only a bare run at column zero is a comment the fence tracker reads; the fence tracker misses a fence behind a BOM.
         // A `---` line the scan did not take as metadata may still open some (C2-B-232).
         if ($unsure || str_starts_with($line, '---') || ($above === null && str_starts_with($line, "\xEF\xBB\xBF")) || (str_contains($line, '%%%') && preg_match('/^%{3,}[ \t]*\r?$/', $line) !== 1)) {
-            $this->stopped = $this->active = true;
-            $this->block = null;
+            $this->stop();
 
             return;
         }
         if ($this->block !== null) {
             $this->readBody($line, $offset, $stays);
+        }
+        if ($this->stopped) {
+            return;
+        }
+        // The fence tracker opens no fence in a line block, so one the scan holds that is not listed here may hide code.
+        if ($this->block === null && $stays && str_contains($line, '```')) {
+            $this->stop();
+
+            return;
         }
         if ($this->block === null && $opens && self::blank($above) && preg_match('/^((?:> )*)(:{3,}) +\|/', $line, $opener) === 1) {
             $this->block = [$opener[1], strlen($opener[2])];
@@ -78,20 +85,49 @@ final class LineBlockText
         $this->active = $this->block !== null;
     }
 
+    private function stop(): void
+    {
+        $this->stopped = $this->active = true;
+        $this->block = null;
+    }
+
     private function readBody(string $line, int $offset, bool $stays): void
     {
         [$marks, $run] = $this->block ?? ['', 0];
+        $colons = self::colonRun($line, $marks);
+        if ($colons !== null) {
+            // The scan closes on any bare run; a shorter or indented one leaves its view of the block in doubt.
+            if ($colons[0] === '' && strlen($colons[1]) >= $run) {
+                $this->block = null;
+            } else {
+                $this->stop();
+            }
+
+            return;
+        }
         $rest = str_starts_with($line, $marks) ? substr($line, strlen($marks)) : null;
         if ($rest === null && rtrim($line) === rtrim($marks)) {
             $rest = '';
         }
         if (!$stays || $rest === null) {
             $this->block = null;
-        } elseif (preg_match('/^(:{3,})[ \t]*\r?$/', $rest, $closer) === 1 && strlen($closer[1]) >= $run) {
-            $this->block = null;
         } elseif (trim($rest) !== '') {
             $this->offsets[$offset] = true;
         }
+    }
+
+    /**
+     * The indent and the colons of a bare colon run behind `$marks`, or null.
+     *
+     * @return array{string, string}|null
+     */
+    private static function colonRun(string $line, string $marks): ?array
+    {
+        if (!str_starts_with($line, $marks) || preg_match('/^([ \t]*)(:{3,})[ \t]*\r?$/', substr($line, strlen($marks)), $match) !== 1) {
+            return null;
+        }
+
+        return [$match[1], $match[2]];
     }
 
     /**
