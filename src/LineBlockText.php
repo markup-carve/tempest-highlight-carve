@@ -18,7 +18,15 @@ final class LineBlockText
     /**
      * @var array<int, true>
      */
-    public private(set) array $offsets = [];
+    private array $offsets = [];
+
+    /**
+     * The text lines of the open block, listed once it ends without a bare backtick run among them: such a line means
+     * the opener may sit in code the scan missed, and listing would hide the real fence closer and what follows it.
+     *
+     * @var array<int, true>|null
+     */
+    private ?array $pending = null;
 
     /**
      * Whether a block is open or the listing has stopped, so that every line needs reading.
@@ -46,7 +54,7 @@ final class LineBlockText
     public function opaque(string $line, bool $metadata): void
     {
         if ($metadata) {
-            $this->block = null;
+            $this->block = $this->pending = null;
         } elseif ($this->block !== null && self::colonRun($line, $this->block[0]) !== null) {
             // The block may end inside a comment run the scan still reads as open.
             $this->stop();
@@ -118,6 +126,7 @@ final class LineBlockText
         }
         if ($opens && preg_match('/^((?:> )*)(:{3,}) +\|/', $line, $opener) === 1 && self::blank($above)) {
             $this->block = [$opener[1], strlen($opener[2])];
+            $this->pending = [];
         } elseif ($opens && preg_match('/(:{3,}) +\|/', $line, $opener) === 1) {
             $this->shadow = strlen($opener[1]);
         }
@@ -127,7 +136,23 @@ final class LineBlockText
     private function stop(): void
     {
         $this->stopped = $this->active = true;
-        $this->block = $this->shadow = null;
+        $this->block = $this->shadow = $this->pending = null;
+    }
+
+    /**
+     * The offsets of the listed text lines, the open block's included.
+     *
+     * @return array<int, true>
+     */
+    public function offsets(): array
+    {
+        return $this->offsets + ($this->pending ?? []);
+    }
+
+    private function end(): void
+    {
+        $this->offsets += $this->pending ?? [];
+        $this->block = $this->pending = null;
     }
 
     private function readBody(string $line, int $offset, bool $stays): void
@@ -137,7 +162,7 @@ final class LineBlockText
         if ($colons !== null) {
             // The scan closes on any bare run; a shorter or indented one leaves its view of the block in doubt.
             if ($colons[0] === '' && strlen($colons[1]) >= $run) {
-                $this->block = null;
+                $this->end();
             } else {
                 $this->stop();
             }
@@ -150,9 +175,11 @@ final class LineBlockText
         }
         if (!$stays || $rest === null) {
             $this->shadow = $stays ? $run : null;
-            $this->block = null;
-        } elseif (trim($rest) !== '') {
-            $this->offsets[$offset] = true;
+            $this->end();
+        } elseif (preg_match('/^[ \t]*```+[ \t]*\r?$/', $rest) === 1) {
+            $this->pending = null;
+        } elseif (trim($rest) !== '' && $this->pending !== null) {
+            $this->pending[$offset] = true;
         }
     }
 

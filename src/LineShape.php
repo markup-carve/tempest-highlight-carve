@@ -86,7 +86,7 @@ final class LineShape
     {
         preg_match_all('/^' . self::CONTAINER_PREFIX . '(?<opener>[ \t]*' . $opener . '[^\n]*)$/m', $content, $candidates, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
         $states = self::states($content);
-        $bodyText = self::scan($content)->text->offsets;
+        $bodyText = self::scan($content)->text->offsets();
         $openers = [];
         foreach ($candidates as $candidate) {
             [$text, $offset] = $candidate['opener'];
