@@ -219,11 +219,18 @@ final class LineShape
     public const COLON_FENCE = ':{3,}(?=[-0-9A-Za-z_ \t]|$)';
 
     /**
-     * The container markers a block line may stand behind.
+     * An include directive (C2-B-201 to C2-B-206): spaces inside the braces, a bare or quoted path, at most one section
+     * and any number of options.
      *
      * @var string
      */
-    public const LINE_PREFIX = '[ \t]*(?:>[ \t]?|(?:[-*+]|\d+[.)]|:|\[\^[^\]\n]+\]:)[ \t]+)*';
+    public const INCLUDE = '\\{\\{ +(?:"(?:[^"\\\\\n]|\\\\[^\n])++"|“(?:(?!”)[^\n])++”|(?:(?!“)[^ #@}"\n])++)'
+        . '(?: *+' . self::INCLUDE_OPTION . ')*+(?: *+#[A-Za-z0-9_][A-Za-z0-9_-]*+(?: *+' . self::INCLUDE_OPTION . ')*+)? +\\}\\}';
+
+    /**
+     * @var string
+     */
+    private const INCLUDE_OPTION = '@[A-Za-z_][A-Za-z0-9_-]*+(?::(?:"(?:[^"\\\\\n]|\\\\[^\n])*+"|\'(?:[^\'\\\\\n]|\\\\[^\n])*+\'|(?!["\'])[^@} \t\n]++))?';
 
     /**
      * Block shapes that never open a paragraph, so the line below them is no lazy line.
@@ -233,7 +240,7 @@ final class LineShape
     private const CLOSED_BLOCKS = [
         '/^[ \t]*(?:#{1,6}|={1,6})[ \t]/',
         '/^[ \t]*\*{3,}[ \t]*$/',
-        '/^[ \t]*\{\{[ \t][^}\n]*[ \t]\}\}[ \t]*$/',
+        '/^[ \t]*' . self::INCLUDE . '[ \t]*\r?$/',
         '/^[ \t]*(?:`{3,}(?![^`\n]*`)|' . self::COLON_FENCE . '|%{3,})/',
         '/^[ \t]*\*?\[(?!\^)[^\]\n]+\]:[ \t]/',
         '/^[ \t]*::[A-Za-z_][A-Za-z0-9_-]*\[[^\n]*\](?:\{[^}\n]*\})*[ \t]*$/',

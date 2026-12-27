@@ -13,16 +13,27 @@ use Tempest\Highlight\Tokens\TokenTypeEnum;
 /**
  * Processor include directive. Core never expands one, and the braces stay.
  *
- * The padding immediately inside both braces is part of the directive: carve-php
- * 0.1.11 expands `{{ child.crv }}`, `{{ child.crv#pick }}` and a tab-padded
- * spelling, and leaves `{{child.crv}}` and `{{child.crv#pick}}` as ordinary
- * text, as it does a pair holding only whitespace. So neither is a directive and
- * neither may be painted as one.
+ * One or more spaces inside both braces are part of the directive: `{{child.crv}}`, a tab-padded spelling and a pair
+ * holding only whitespace are ordinary text, so none of them may be painted as one.
  *
  * Only a block line makes an include: the directive alone on its line, behind container markers, and not a lazy line
  * of a paragraph. In a sentence it is text (C2-N-002). A snippet use `{{ $name }}` is inline (C2-I-128).
  */
 #[PatternTest(input: '{{ chapter.crv#intro }}', output: '{{ chapter.crv#intro }}')]
+#[PatternTest(input: '{{  a.crv }}', output: '{{  a.crv }}')]
+#[PatternTest(input: '{{ a.crv #part @lines:2-5 @cols:"a}},b" }}', output: '{{ a.crv #part @lines:2-5 @cols:"a}},b" }}')]
+#[PatternTest(input: '{{ "a}}b.crv" }}', output: '{{ "a}}b.crv" }}')]
+#[PatternTest(input: '{{' . "\t" . 'a.crv }}', output: null)]
+#[PatternTest(input: '{{ a.crv nonsense }}', output: null)]
+#[PatternTest(input: '{{ a.crv #a #b }}', output: null)]
+#[PatternTest(input: '{{ "" }}', output: null)]
+#[PatternTest(input: 'a. {{ a.crv }}', output: '{{ a.crv }}')]
+#[PatternTest(input: '. {{ a.crv }}', output: '{{ a.crv }}')]
+#[PatternTest(input: '+ {{ a.crv }}', output: null)]
+#[PatternTest(input: 'a. : {{ a.crv }}', output: null)]
+#[PatternTest(input: '>: {{ a.crv }}', output: null)]
+#[PatternTest(input: '> > > > > > > > > > > > > > > > > > > > > > > > {{ a.crv }}', output: '{{ a.crv }}')]
+#[PatternTest(input: '> : {{ a.crv }}', output: '{{ a.crv }}')]
 #[PatternTest(input: '> {{ a.crv }}', output: '{{ a.crv }}')]
 #[PatternTest(input: '- {{ a.crv }}  ', output: '{{ a.crv }}')]
 #[PatternTest(input: 'See {{ a.crv }} inline.', output: null)]
@@ -42,7 +53,7 @@ final readonly class CarveIncludePattern implements Pattern
 
     public function getPattern(): string
     {
-        return '/^(?<prefix>' . LineShape::LINE_PREFIX . ')(?<match>\\{\\{[ \\t][^}\\s][^}\\n]*[ \\t]\\}\\})[ \\t]*\\r?$/m';
+        return '/^(?<prefix>(?:(?:[ \\t]*> )*+[ \\t]*: )?' . LineShape::CONTAINER_PREFIX . '[ \\t]*)(?<match>' . LineShape::INCLUDE . ')[ \\t]*\\r?$/m';
     }
 
     /**
@@ -56,19 +67,22 @@ final readonly class CarveIncludePattern implements Pattern
         foreach ($candidates as $candidate) {
             $state = $states[$candidate['prefix'][1]];
             if (!$state['lazy'] && !$state['lineBlock'] && !$state['opaque']) {
-                $matches[] = $candidate['match'];
+                $matches[$candidate['match'][1]] = $candidate['match'];
             }
         }
         preg_match_all('/(?<!\\\\)\\{\\{ +\\$[A-Za-z0-9_][A-Za-z0-9_-]* +\\}\\}/', $content, $uses, PREG_OFFSET_CAPTURE);
+        $lineStarts = array_keys($states);
+        $line = 0;
         foreach ($uses[0] as $use) {
-            $lineStart = strrpos(substr($content, 0, $use[1]), "\n");
-            $lineStart = $lineStart === false ? 0 : $lineStart + 1;
-            if (!$states[$lineStart]['opaque'] && !in_array($use, $matches, true)) {
-                $matches[] = $use;
+            while (($lineStarts[$line + 1] ?? PHP_INT_MAX) <= $use[1]) {
+                $line++;
+            }
+            if (!$states[$lineStarts[$line]]['opaque']) {
+                $matches[$use[1]] = $use;
             }
         }
 
-        return ['match' => $matches];
+        return ['match' => array_values($matches)];
     }
 
     public function getTokenType(): TokenTypeEnum
