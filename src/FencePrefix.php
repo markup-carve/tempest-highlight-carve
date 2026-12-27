@@ -21,6 +21,11 @@ final class FencePrefix
 
     public private(set) int $indent = 0;
 
+    /**
+     * The column of the content behind the last quote, up to which the indentation of a line is none of its data.
+     */
+    public private(set) int $margin = 0;
+
     public function __construct(string $prefix, ?ItemColumn $itemColumn = null)
     {
         $this->indent = $itemColumn?->depth === 0 ? $itemColumn->column + 1 : 0;
@@ -41,6 +46,7 @@ final class FencePrefix
                 break;
             }
         }
+        $this->margin = self::column((string)preg_replace('/[^\t]/', ' ', substr($prefix, $origin)));
     }
 
     public static function indentation(string $line): int
@@ -48,7 +54,7 @@ final class FencePrefix
         return self::column(substr($line, 0, strspn($line, " \t")));
     }
 
-    public static function column(string $indent): int
+    private static function column(string $indent): int
     {
         if (!str_contains($indent, "\t")) {
             return strlen($indent);

@@ -103,6 +103,18 @@ final class DelimitedFenceTest extends TestCase
         }
     }
 
+    public function testMarginCountsFromTheLastQuote(): void
+    {
+        $html = $this->highlight("- >   ```csv\n  >   \"a,b\",x\n  >   ```\n");
+        self::assertStringContainsString('<span class="hl-value">&quot;a,b&quot;</span><span class="hl-operator">,</span>', $html);
+    }
+
+    public function testSiblingItemStillEndsAnotherFence(): void
+    {
+        $html = $this->highlight("- a\n\t- ```php\n\t  x\n\t- b\n\n# After\n");
+        self::assertStringContainsString('<span class="hl-keyword"># After</span>', $html);
+    }
+
     public function testIndentationOfTheFenceIsNoDataAndTheRestIs(): void
     {
         $html = $this->highlight("- ```tsv\n\t\tb\n  ```\n\n  *after*\n");
