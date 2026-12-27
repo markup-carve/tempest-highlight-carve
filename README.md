@@ -11,6 +11,13 @@ Server-side syntax highlighting for [Carve](https://markup-carve.github.io/carve
 
 **[View the live demo →](https://markup-carve.github.io/tempest-carve-demo/code-lines/)** The last block on the page is Carve source highlighted by this package.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/markup-carve/tempest-highlight-carve/main/docs/screenshots/carve-dark.png">
+  <img src="https://raw.githubusercontent.com/markup-carve/tempest-highlight-carve/main/docs/screenshots/carve-light.png" width="800" alt="Carve source with colored headings, emphasis, links, task markers, a table and a CSV fence">
+</picture>
+
+Shown with the `github-light-default` and `github-dark-default` themes from `tempest/highlight`, plus an `.hl-operator` color.
+
 ## Install
 
 Requires PHP 8.4 or newer and `tempest/highlight` 2.28 or newer within the 2.x series.
