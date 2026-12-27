@@ -46,7 +46,7 @@ final class FencePrefix
                 break;
             }
         }
-        $this->margin = self::column((string)preg_replace('/[^\t]/', ' ', substr($prefix, $origin)));
+        $this->margin = self::column(substr($prefix, $origin));
     }
 
     public static function indentation(string $line): int

@@ -77,15 +77,13 @@ final class FenceTracker
 
     private function owns(string $rest): bool
     {
-        $column = $this->trackContainers || $this->injected !== null ? FencePrefix::indentation($rest) : strspn($rest, " \t");
-
-        return trim($rest) === '' || $column >= $this->indent;
+        return trim($rest) === '' || FencePrefix::indentation($rest) >= $this->indent;
     }
 
     private function consumeCode(string $line, int $offset): bool
     {
         $rest = $this->prefix?->body($line);
-        $column = $rest === null ? 0 : strspn($rest, " \t");
+        $column = $rest === null ? 0 : FencePrefix::indentation($rest);
         if ($rest === null || !$this->owns($rest)) {
             // The quote or item ended. Reconsider this line outside the fence.
             $this->fence = null;
@@ -135,8 +133,7 @@ final class FenceTracker
         }
         [, $prefix, $this->fence, $info] = $match;
         $this->prefix = new FencePrefix($prefix, $owner);
-        $tail = (string)LineShape::insideQuotes($prefix, $this->prefix->depth);
-        $this->indent = $this->trackContainers ? $this->prefix->indent : strlen($tail);
+        $this->indent = $this->trackContainers ? $this->prefix->indent : $this->prefix->margin;
         $this->injected = preg_match(self::INJECTED, $info, $language) === 1 ? $language[1] : null;
         $this->body = null;
     }

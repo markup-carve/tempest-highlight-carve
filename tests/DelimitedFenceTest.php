@@ -115,6 +115,13 @@ final class DelimitedFenceTest extends TestCase
         self::assertStringContainsString('<span class="hl-keyword"># After</span>', $html);
     }
 
+    public function testTabReachesTheColumnOfAnIndentedFence(): void
+    {
+        $html = $this->highlight("- a\n\n    ```php\n\t*inside*\n    ```\n\n    *after*\n");
+        self::assertStringContainsString("<span class=\"hl-comment\">    ```</span>\n\n    <span class=\"hl-generic\">*after*", $html);
+        self::assertStringContainsString("<span class=\"carve-code\">\t*inside*</span>", $html);
+    }
+
     public function testIndentationOfTheFenceIsNoDataAndTheRestIs(): void
     {
         $html = $this->highlight("- ```tsv\n\t\tb\n  ```\n\n  *after*\n");
