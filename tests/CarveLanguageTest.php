@@ -135,6 +135,35 @@ final class CarveLanguageTest extends TestCase
         yield 'C2-I-067 balanced link destination' => ["[docs](https://example.org/a_(b))\n", '(b))</span>', true];
         yield 'C2-I-067 whitespace in a link destination' => ["[bad](a b)\n", 'hl-type', false];
         yield 'C2-I-021 raw format with a digit' => ["`x`{=foo1}\n", 'hl-value">`x`{=foo1}</span>', true];
+
+        foreach (
+            [
+                'below a dedented description' => ":: T\n: d\n  ```php\n  x\n# H",
+                'below a colon line without a list' => ": %%% note\ntext\n\n# H",
+                'below a comment in a description' => ":: T\n: %%% c\n  x\n  %%%\n# H",
+                'below a fence behind an attributed marker' => "- a\n  -{.x} ```php\n    code\n    ```\n  # H",
+                'below the caption of a figure div' => "::: figure\nx\n:::\n^ Cap\n# H",
+                'below the caption of a quote' => "> | a |\n^ Cap\n# H",
+                'below the caption of a quoted fence' => "> ```\n> x\n> ```\n^ Cap\n# H",
+                'below a plus after a lazy line' => "> text\nlazy\n+\n# H",
+            ] as $case => $source
+        ) {
+            yield 'heading ' . $case => [$source, 'hl-keyword"># H</span>', true];
+        }
+
+        foreach (
+            [
+                'comment' => "%%% c\n%%%\n^ text\n# H",
+                'plain div' => "::: note\nx\n:::\n^ text\n# H",
+                'table outside the quote' => "| a |\n> ^ text\n> # H",
+                'ended quote and a plus' => "> x\n***\n+\n# H",
+                'second plus' => "- a\n+\n+\n# H",
+            ] as $case => $source
+        ) {
+            yield 'no heading below a ' . $case => [$source, 'hl-keyword"', false];
+        }
+
+        yield 'heading goes on behind a [>] box' => ["- [>] # Head\n       more\n", 'hl-keyword">more</span>', true];
         yield 'U-050 false comment closer' => ["%%%\nhidden\n%%% visible?\nafter\n", 'hl-comment">after', true];
         yield 'U-055 GFM separator removed' => ["| a | b |\n|---|--:|\n", 'hl-property">|---', false];
         yield 'U-056 glued alignment removed' => ["|=< a |=> b |=~ c |\n", 'hl-property">|=&lt;', false];
