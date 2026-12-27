@@ -117,6 +117,10 @@ final class CarveLanguageTest extends TestCase
         yield 'escaped pipe holds no attribute' => ["| a \\|{.x} b |\n", 'hl-attribute', false];
         yield 'continued row outside the quote of the table' => ["> | a |\n+ b |\n{.x}\nText\n", 'hl-attribute', false];
         yield 'colon line below a comment block below a term' => [":: T\n  %%%\n  note\n  %%%\n: body\n", 'hl-property">:</span> body', false];
+        yield 'second continued row outside the quote' => ["> | a |\n+ b |\n+ c |\n{.x}\nText\n", 'c <span', false];
+        yield 'continued row in a quote in an item' => ["- > | a |\n  > + b |\n  > {.x}\n  > Text\n", 'hl-attribute">{.x}</span>', true];
+        yield 'list below text that is no definition' => [":: T\n  %%%\n  note\n  %%%\n: body\n  - [x] test\n", 'hl-value', false];
+        yield 'attribute behind a table below a term' => [":: T\n  | cell |\n: {.a}\n  Text\n", 'hl-attribute', false];
         yield 'pipe in text' => ["A | B\n", 'hl-property', false];
         yield 'C2-B-166 unclosed row' => ["| not a row\n", 'hl-property', false];
         yield 'continued row keeps its pipes' => ["| a |\n+ b |\n", 'b <span class="hl-property">|</span>', true];

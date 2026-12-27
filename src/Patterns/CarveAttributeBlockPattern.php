@@ -68,9 +68,10 @@ final readonly class CarveAttributeBlockPattern implements Pattern
         foreach (explode("\n", LineShape::text($content)->view(true)) as $line) {
             if (str_contains($line, '{') && !$states[$offset]['opaque'] && preg_match_all(self::RUN, $line, $runs, PREG_OFFSET_CAPTURE)) {
                 $row = isset($rows[$offset]);
+                $cells = array_flip($rows[$offset] ?? []);
                 $block = !$row && !$states[$offset]['lazy'] && !$states[$offset]['lineBlock'] && (preg_match(self::LINE, $line) === 1 || (preg_match(self::BODY_LINE, $line) === 1 && isset(($bodies ??= array_flip(array_column((new CarveDefinitionBodyPattern())->match($content)['match'] ?? [], 1)))[$offset])));
                 foreach ($runs[0] as [$run, $at]) {
-                    if (!$block && !self::attached($line, $at, $states[$offset]['continues']) && !($row && ($offset + $at > end($rows[$offset]) || in_array($offset + $at - ($line[max(0, $at - 1)] === '=' ? 2 : 1), $rows[$offset], true)))) {
+                    if (!$block && !self::attached($line, $at, $states[$offset]['continues']) && !($row && ($offset + $at > end($rows[$offset]) || isset($cells[$offset + $at - ($line[max(0, $at - 1)] === '=' ? 2 : 1)])))) {
                         continue;
                     }
                     if (!str_contains($run, '}{')) {
