@@ -396,6 +396,25 @@ final class LineShape
     private array $inert = [];
 
     /**
+     * The inline content of the document that holds more than text and emphasis, by its start and up to the last such
+     * line.
+     *
+     * @var array<int, array{end: int, verse: bool, rows: list<int>}>
+     */
+    private array $regions = [];
+
+    /**
+     * @var array<int, int>
+     */
+    private array $quotePrefixes = [];
+
+    private bool $inlineOpen = false;
+
+    private int $inlineStart = 0;
+
+    private ?InlineText $inline = null;
+
+    /**
      * @var array{prefix: \MarkupCarve\TempestHighlight\FencePrefix, width: int, counted: int}|null
      */
     private ?array $lineBlock = null;
@@ -527,6 +546,13 @@ final class LineShape
         return $bodies;
     }
 
+    public static function inline(string $content): InlineText
+    {
+        $scan = self::scan($content);
+
+        return $scan->inline ??= new InlineText($content, $scan->regions, $scan->quotePrefixes);
+    }
+
     /**
      * The cell separators of each table row, by the offset of its line.
      *
@@ -563,7 +589,7 @@ final class LineShape
         $offset = 0;
         $lines = explode("\n", $content);
         foreach ($lines as $row => $line) {
-            $this->plus = $row > 0 && preg_match('/^\+[ \t]*\r?$/', $line) === 1 && self::attaches($lines, $row);
+            $this->plus = $row > 0 && str_starts_with($line, '+') && preg_match('/^\+[ \t]*\r?$/', $line) === 1 && self::attaches($lines, $row);
             $this->readLine($line, $row, $offset);
             $offset += strlen($line) + 1;
         }
@@ -591,6 +617,8 @@ final class LineShape
     {
         $rowAbove = $this->rowAbove;
         $this->separators = null;
+        $inlineOpen = $this->inlineOpen;
+        $this->inlineOpen = false;
         $this->rowAbove = false;
         if ($this->payload || $this->fences->consume($line, $offset, $this->lineBlock['width'] ?? 0)) {
             $closesMetadata = $this->payload && preg_match('/^---[ \t]*\r?$/', $line) === 1;
@@ -631,12 +659,16 @@ final class LineShape
         if (!$inside && !$this->lines[$offset]['continues'] && str_contains($line, '|')) {
             $this->trackRow($line, $offset, $rowAbove, $bom);
         }
+        $this->inlineOpen = $inlineOpen;
+        $this->trackInline($line, $offset, $inside);
     }
 
     private function readBlock(string $line, int $offset, bool $inside, int $bom): void
     {
-        preg_match('/^(?:[ \t]*>(?: |(?=\r?$)))*/', $line, $prefix);
-        $markers = $prefix[0] ?? '';
+        $markers = '';
+        if (self::firstChar($line) === '>' && preg_match('/^(?:[ \t]*>(?: |(?=\r?$)))*/', $line, $prefix) === 1) {
+            $markers = $prefix[0];
+        }
         $depth = substr_count($markers, '>');
         $body = substr($line, strlen($markers));
         $item = self::startsLikeItem($body) && preg_match(self::ITEM_WITH_CONTENT, $body) === 1;
@@ -677,6 +709,30 @@ final class LineShape
                 $this->headingLabel = true;
                 $this->headingLines[$offset + $bom + strlen($heading[1])] = $heading[2];
             }
+        }
+    }
+
+    /**
+     * Paragraph and label lines continue the inline content above, up to a comment line.
+     */
+    private function trackInline(string $line, int $offset, bool $inside): void
+    {
+        if (!$this->inlineOpen && trim($line) === '') {
+            return;
+        }
+        $state = $this->lines[$offset];
+        $comment = !$inside && str_contains($line, '%%') && preg_match('/^(?:[ \t]*> )*[ \t]*%%/', $line) === 1;
+        if ($this->inlineOpen && !$inside && !$comment && $state['lazy'] && ($state['continues'] || $this->open)) {
+            if ($this->quotes > 0 && preg_match('/^(?:[ \t]*>[ \t]?){1,' . $this->quotes . '}/', $line, $quotes) === 1) {
+                $this->quotePrefixes[$offset] = strlen($quotes[0]);
+            }
+        } else {
+            $this->inlineStart = $offset;
+            $this->inlineOpen = !$inside && !$comment;
+        }
+        $rows = $this->rows[$offset] ?? [];
+        if ($rows !== [] || strpbrk($line, InlineText::MARKS) !== false) {
+            $this->regions[$this->inlineStart] = ['end' => $offset + strlen($line), 'verse' => isset($this->text->ends[$offset]), 'rows' => $rows];
         }
     }
 
@@ -941,6 +997,7 @@ final class LineShape
         }
 
         return $divs === 0
+            && str_starts_with($line, '---')
             && ($blankAbove || $pendingAttributes)
             && preg_match('/^--- ?[A-Za-z0-9]+[ \t]*\r?$/', $line) === 1;
     }

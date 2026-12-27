@@ -1,0 +1,90 @@
+<?php
+
+declare(strict_types=1);
+
+namespace MarkupCarve\TempestHighlight;
+
+/**
+ * The parentheses behind the text of a link or image: a destination without whitespace, whose parentheses balance
+ * (C2-I-067), and an optional title one space behind it (C2-I-068).
+ */
+final class LinkDestination
+{
+    private const string TITLE = '/\G (?:"(?:[^"\\\\\n]++|\\\\.)*+"|\'(?:[^\'\\\\\n]++|\\\\.)*+\') *\)/';
+
+    /**
+     * The offset behind each destination, by the offset of its opening parenthesis.
+     *
+     * @var array<int, int>|null
+     */
+    private ?array $ends = null;
+
+    public function __construct(private readonly string $text)
+    {
+    }
+
+    /**
+     * The matches of `$pattern`, those with an `open` group extended to the end of the destination behind it.
+     *
+     * @return list<array{string, int}>
+     */
+    public static function matches(string $pattern, string $content): array
+    {
+        $destinations = new self($content);
+        $matches = [];
+        preg_match_all($pattern, $content, $found, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+        foreach ($found as $match) {
+            [$value, $start] = $match['match'];
+            if (isset($match['open'])) {
+                $end = $destinations->end($match['open'][1]);
+                if ($end === null) {
+                    continue;
+                }
+                $value = substr($content, $start, $end - $start);
+            }
+            $matches[] = [$value, $start];
+        }
+
+        return $matches;
+    }
+
+    /**
+     * The offset behind the closing parenthesis for the opening one at `$open`, or null where they are plain text.
+     */
+    public function end(int $open): ?int
+    {
+        $this->ends ??= $this->read($open);
+
+        return $this->ends[$open] ?? null;
+    }
+
+    /**
+     * @return array<int, int>
+     */
+    private function read(int $at): array
+    {
+        $ends = [];
+        $stack = [];
+        $length = strlen($this->text);
+        while (($at += strcspn($this->text, "()\\ \t\r\n", $at)) < $length) {
+            $char = $this->text[$at];
+            if ($char === '\\') {
+                $at++;
+            } elseif ($char === '(') {
+                $stack[] = $at;
+            } elseif ($char === ')') {
+                if ($stack !== []) {
+                    $ends[array_pop($stack)] = $at + 1;
+                }
+            } elseif ($stack !== []) {
+                if ($char === ' ' && preg_match(self::TITLE, $this->text, $title, 0, $at) === 1) {
+                    $ends[array_pop($stack)] = $at + strlen($title[0]);
+                }
+                $stack = [];
+            }
+            $at++;
+        }
+
+        return $ends;
+    }
+}

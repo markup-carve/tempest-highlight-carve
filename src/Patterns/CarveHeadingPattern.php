@@ -32,33 +32,23 @@ final readonly class CarveHeadingPattern implements Pattern
     public function match(string $content): array
     {
         $matches = [];
-        foreach (LineShape::headingLines($content) as $offset => $heading) {
-            array_push($matches, ...self::segments($heading, $offset, 0));
+        $breaks = LineShape::inline($content)->breaks;
+        $next = 0;
+        foreach (LineShape::headingLines($content) as $cursor => $heading) {
+            $end = $cursor + strlen($heading);
+            while (isset($breaks[$next]) && $breaks[$next][0] < $end) {
+                [$from, $to] = $breaks[$next++];
+                if ($from > $cursor) {
+                    $matches[] = [substr($content, $cursor, $from - $cursor), $cursor];
+                }
+                $cursor = max($cursor, $to);
+            }
+            if ($cursor < $end) {
+                $matches[] = [substr($content, $cursor, $end - $cursor), $cursor];
+            }
         }
 
         return ['match' => $matches];
-    }
-
-    /**
-     * The parts of a label line from `$cursor` on, around code, math and comment spans.
-     *
-     * @return list<array{string, int}>
-     */
-    private static function segments(string $line, int $offset, int $cursor): array
-    {
-        $matches = [];
-        preg_match_all('/\\\\.(*SKIP)(*F)|(?:\$\$?|!)?(`+)(?!`)(?:(?!(?<!`)\1(?!`))[^\n])*(?:(?<!`)\1(?!`)|$)|(?<!\S)%%[^\n]*/m', $line, $inline, PREG_OFFSET_CAPTURE);
-        foreach ($inline[0] as [$value, $start]) {
-            if ($start > $cursor) {
-                $matches[] = [substr($line, $cursor, $start - $cursor), $offset + $cursor];
-            }
-            $cursor = $start + strlen($value);
-        }
-        if ($cursor < strlen($line)) {
-            $matches[] = [substr($line, $cursor), $offset + $cursor];
-        }
-
-        return $matches;
     }
 
     public function getTokenType(): TokenTypeEnum
