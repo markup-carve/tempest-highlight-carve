@@ -528,18 +528,18 @@ final class LineShape
     }
 
     /**
-     * Bodies of CSV and TSV fences, as language, offset, length and the bytes of the quote marks before each row, where
-     * the fence stands in a quote.
+     * Bodies of CSV and TSV fences, as language, offset, length, the bytes of the quote marks before each row, where the
+     * fence stands in a quote, and the margin.
      *
-     * @return list<array{string, int, int, list<int>}>
+     * @return list<array{string, int, int, list<int>, int}>
      */
     public static function injectedBodies(string $content): array
     {
         $bodies = [];
-        foreach (self::scan($content)->fences->bodies as $start => [$language, $end, $quotes]) {
+        foreach (self::scan($content)->fences->bodies as $start => [$language, $end, $quotes, $margin]) {
             $end ??= strlen($content);
             if ($end > $start) {
-                $bodies[] = [$language, $start, $end - $start, $quotes];
+                $bodies[] = [$language, $start, $end - $start, $quotes, $margin];
             }
         }
 
