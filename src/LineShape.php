@@ -607,8 +607,8 @@ final class LineShape
             return;
         }
         $captionable = $first === '^' && (($this->captionable && $depth === $this->quotesAbove) || $depth < $this->quotesAbove);
-        $this->captionable = TableRow::separators($body) !== null
-            || (!$text && $this->closesCaptionableDiv($line))
+        $figure = !$text && $this->closesCaptionableDiv($line);
+        $this->captionable = $figure || TableRow::separators($body) !== null
             || (!$lazy && ($first === '!' || $first === '$') && preg_match(self::CAPTIONED_LINE, $body) === 1);
         $this->quotesAbove = $depth;
         $found = !$lazy && (str_contains($line, ':: ') || str_contains($line, '^ ')) && preg_match(self::LABEL, $line, $label) === 1;
@@ -738,12 +738,18 @@ final class LineShape
      */
     private static function interrupts(string $body): bool
     {
-        return preg_match('/^[ \t]*(?:`{3,}|:{3,}|%{3,}|\*{3,}[ \t]*\r?$|%%[ \t]*#(?:end)?region\b)/', $body) === 1 || TableRow::separators($body) !== null;
+        return preg_match(self::FENCE_OR_BREAK, rtrim($body, "\r")) === 1 || preg_match('/^[ \t]*%%[ \t]*#(?:end)?region\b/', $body) === 1 || TableRow::separators($body) !== null;
     }
 
     private function interruptsItem(string $body, int $depth): bool
     {
-        if ($this->itemColumn === null || $depth !== $this->itemDepth) {
+        if ($this->itemColumn === null) {
+            // The item may hold a block only, which the paragraph stands in.
+            $owner = end($this->itemColumns);
+
+            return $owner && $depth === $owner->depth && strspn($body, " \t") <= $owner->column;
+        }
+        if ($depth !== $this->itemDepth) {
             return false;
         }
 
