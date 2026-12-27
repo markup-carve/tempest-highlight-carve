@@ -6,6 +6,7 @@ namespace MarkupCarve\TempestHighlight\Test;
 
 use MarkupCarve\TempestHighlight\CarveLanguage;
 use MarkupCarve\TempestHighlight\CarvePattern;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Tempest\Highlight\Highlighter;
 
@@ -20,6 +21,41 @@ final class InlineTextTest extends TestCase
             }
         }
         self::assertSame([['*a*', 2]], $found);
+    }
+
+    /**
+     * @return iterable<string, array{string, list<string>}>
+     */
+    public static function linkTexts(): iterable
+    {
+        yield 'opens before, closes inside' => ['*a [b* c](u)', []];
+        yield 'closes behind the link' => ['*a [b* c](u) d*', ['*a [b* c](u) d*']];
+        yield 'italic' => ['/a [b/ c](u) d/', ['/a [b/ c](u) d/']];
+        yield 'braced' => ['{=a [b=} c](u)', []];
+        yield 'image' => ['*a ![b* c](u) d*', ['*a ![b* c](u) d*']];
+        yield 'text over two lines' => ["*a [b*\nc](u)", []];
+        yield 'opens inside, closes behind' => ['[a *b](u) c*', []];
+        yield 'inside' => ['[a *b* c](u) and [/d/](v)', ['*b*', '/d/']];
+        yield 'image in a link' => ['[a *b* ![x*](u) c*](v)', ['*b*']];
+        yield 'code in link text' => ['*a [`b*`](u) c*', ['*a [`b*`](u) c*']];
+        yield 'multibyte link text' => ['*ä [ö* ü](u) é*', ['*ä [ö* ü](u) é*']];
+        yield 'no link' => ['*a [b* c]', ['*a [b*']];
+    }
+
+    /**
+     * @param string $source
+     * @param list<string> $expected
+     */
+    #[DataProvider('linkTexts')]
+    public function testEmphasisStaysOnItsSideOfLinkText(string $source, array $expected): void
+    {
+        $found = [];
+        foreach ((new CarveLanguage())->getPatterns() as $pattern) {
+            if ($pattern instanceof CarvePattern) {
+                array_push($found, ...array_column($pattern->match($source)['match'] ?? [], 0));
+            }
+        }
+        self::assertSame($expected, $found);
     }
 
     public function testManyCodeSpansAndOpenLinksTakeLinearTime(): void

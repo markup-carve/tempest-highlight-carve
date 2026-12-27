@@ -43,7 +43,17 @@ final class InlineText
      */
     private array $masks = [];
 
-    private ?string $view = null;
+    /**
+     * Start and end of the text of each link and image that stands in no other one, in document order.
+     *
+     * @var list<array{int, int}>
+     */
+    private array $links = [];
+
+    /**
+     * @var list<string>|null
+     */
+    private ?array $views = null;
 
     /**
      * `u` where the source needs it. PCRE refuses invalid UTF-8 as a whole, so patterns match its bytes.
@@ -70,21 +80,42 @@ final class InlineText
 
     /**
      * The source with every code span, comment, escape, autolink and link destination blanked and with table cells on
-     * lines of their own, so that no emphasis starts, ends or runs across them (C2-I-005, C2-B-223).
+     * lines of their own, so that no emphasis starts, ends or runs across them (C2-I-005, C2-B-223). Link text is
+     * blanked too and stands alone in a second view, because emphasis cannot cross its brackets.
+     *
+     * @return list<string>
      */
-    public function view(): string
+    public function views(): array
     {
-        if ($this->view === null) {
+        if ($this->views === null) {
             $view = '';
             $from = 0;
             foreach ($this->masks as [$at, $mask]) {
                 $view .= substr($this->source, $from, $at - $from) . $mask;
                 $from = $at + strlen($mask);
             }
-            $this->view = $view . substr($this->source, $from);
+            $view .= substr($this->source, $from);
+            $this->views = $this->links === [] ? [$view] : $this->splitLinks($view);
         }
 
-        return $this->view;
+        return $this->views;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function splitLinks(string $view): array
+    {
+        $outside = $inside = '';
+        $from = 0;
+        foreach ($this->links as [$start, $end]) {
+            $text = substr($view, $start, $end - $start);
+            $outside .= substr($view, $from, $start - $from) . preg_replace('/[^\n]/', "\x01", $text);
+            $inside .= str_repeat("\n", $start - $from) . $text;
+            $from = $end;
+        }
+
+        return [$outside . substr($view, $from), $inside];
     }
 
     private function read(int $start, int $end, bool $verse): void
@@ -94,7 +125,7 @@ final class InlineText
             return;
         }
         $destinations = new LinkDestination($text);
-        $brackets = 0;
+        $brackets = [];
         $lastRuns = null;
         $at = 0;
         while (preg_match(self::ATOM, $text, $match, PREG_OFFSET_CAPTURE, $at) === 1) {
@@ -102,12 +133,12 @@ final class InlineText
             $before = $at;
             $at = $offset + strlen($atom);
             if ($atom === '[') {
-                $brackets++;
+                $brackets[] = $at;
             } elseif ($atom === ']') {
-                $brackets--;
-                $close = $brackets >= 0 && ($text[$at] ?? '') === '(' ? $destinations->end($at) : null;
-                $brackets = max(0, $brackets);
+                $open = array_pop($brackets);
+                $close = $open !== null && ($text[$at] ?? '') === '(' ? $destinations->end($at) : null;
                 if ($close !== null) {
+                    $this->link($start + $open, $start + $offset);
                     $this->mask($start + $at, $close - $at);
                     $at = $close;
                 }
@@ -137,6 +168,14 @@ final class InlineText
                 $this->mask($start + $offset, strlen($atom));
             }
         }
+    }
+
+    private function link(int $start, int $end): void
+    {
+        while ($this->links !== [] && $this->links[array_key_last($this->links)][0] >= $start) {
+            array_pop($this->links);
+        }
+        $this->links[] = [$start, $end];
     }
 
     /**
