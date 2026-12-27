@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MarkupCarve\TempestHighlight\Patterns;
 
 use MarkupCarve\TempestHighlight\LineShape;
+use MarkupCarve\TempestHighlight\TableRow;
 use Tempest\Highlight\Pattern;
 use Tempest\Highlight\PatternTest;
 use Tempest\Highlight\Tokens\TokenTypeEnum;
@@ -92,7 +93,7 @@ final readonly class CarveDefinitionBodyPattern implements Pattern
                 return $body[$j];
             }
             if ($line[0] === ' ' || $line[0] === "\t") {
-                $fence = $fence || preg_match('/^[ \t]+(?:\||:{3})/', $line) === 1;
+                $fence = $fence || TableRow::separators($line) !== null || preg_match('/^[ \t]+' . LineShape::COLON_FENCE . '/', $line) === 1;
 
                 continue;
             }

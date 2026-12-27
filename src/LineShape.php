@@ -362,7 +362,7 @@ final class LineShape
      */
     private bool $rowAbove = false;
 
-    private int $rowQuotes = 0;
+    private ?FencePrefix $rowPrefix = null;
 
     /**
      * Each open div: its container, the item that holds it, the width of its run and whether it takes a caption.
@@ -603,8 +603,9 @@ final class LineShape
 
     private function readLine(string $line, int $row, int $offset): void
     {
-        // A `+` row continues the row above in the same quotes.
-        $rowAbove = $this->rowAbove && preg_match('/^(?:[ \t]*> )*/', $line, $marks) === 1 && substr_count($marks[0], '>') === $this->rowQuotes;
+        // A `+` row continues the row above in the same quotes and items.
+        $inRow = $this->rowAbove ? $this->rowPrefix?->body($line) : null;
+        $rowAbove = $inRow !== null && FencePrefix::indentation($inRow) >= $this->rowPrefix->indent;
         $this->separators = null;
         $this->rowAbove = false;
         $comment = $this->fences->inComment();
@@ -720,7 +721,9 @@ final class LineShape
             return;
         }
         $this->rowAbove = true;
-        $this->rowQuotes = substr_count(self::blank(substr($line, 0, $start)), '>');
+        if (!$rowAbove) {
+            $this->rowPrefix = new FencePrefix(substr($line, 0, $start), end($this->itemColumns) ?: null);
+        }
         foreach ($separators as $at) {
             if ($line[$start + $at] === '|') {
                 $this->rows[$offset][] = $offset + $start + $at;
