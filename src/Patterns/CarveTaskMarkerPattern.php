@@ -10,11 +10,13 @@ use Tempest\Highlight\PatternTest;
 use Tempest\Highlight\Tokens\TokenTypeEnum;
 
 /**
- * Task-list state marker, including the four states beyond checked and unchecked.
+ * Task-list state marker, including the six states beyond checked and unchecked.
  */
 #[PatternTest(input: '- [x] done', output: '[x]')]
 #[PatternTest(input: '- [ ] todo', output: '[ ]')]
 #[PatternTest(input: '- [?] maybe', output: '[?]')]
+#[PatternTest(input: '- [/] started', output: '[/]')]
+#[PatternTest(input: '- [!] blocked', output: '[!]')]
 final readonly class CarveTaskMarkerPattern implements Pattern
 {
     use LineBlockPattern;
@@ -23,11 +25,11 @@ final readonly class CarveTaskMarkerPattern implements Pattern
 
     public function getPattern(): string
     {
-        return '/^[ \\t]*(?:[-*+]|\\d+[.)]|\\.)[ \\t]+(?<match>\\[[ xX\\-_>?]\\])/m';
+        return '/^[ \\t]*(?:[-*+]|\\d+[.)]|\\.)[ \\t]+(?<match>\\[[ xX\\-_>\\/!?]\\])/m';
     }
 
     public function getTokenType(): TokenTypeEnum
     {
-        return TokenTypeEnum::KEYWORD;
+        return TokenTypeEnum::VALUE;
     }
 }
