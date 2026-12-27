@@ -13,37 +13,23 @@ use Tempest\Highlight\ParsedInjection;
 
 final readonly class DelimitedFenceInjection implements Injection
 {
-    public function __construct(private string $language)
-    {
-    }
-
-    public function getPattern(): string
-    {
-        return '/^[ \t]*((`)\2{2,})' . $this->language . '[ \t]*\n(?<match>.*?)(?=\n?^[ \t]*\1\2*[ \t]*$|\z)/ms';
-    }
-
     /**
-     * Search the same block view as the fence patterns. Only replace matched payloads in the
-     * original source, so a literal CSV or TSV example cannot consume the next real fence.
+     * The fence scan finds the bodies, so a literal CSV or TSV example cannot consume the next real fence.
+     * Both languages go in one pass, because a rendered body would change the lines the scan reads.
      */
     public function parse(string $content, Highlighter $highlighter): ParsedInjection
     {
-        if (!str_contains($content, '```' . $this->language)) {
+        if (preg_match('/``` ?[ct]sv/', $content) !== 1) {
             return new ParsedInjection($content);
         }
-        $view = LineShape::text($content)->view(false);
-        preg_match_all($this->getPattern(), $view, $matches, PREG_OFFSET_CAPTURE);
         $replacements = [];
         $out = '';
         $from = 0;
-        foreach ($matches['match'] ?? [] as [$body, $offset]) {
-            if ($body === '') {
-                continue;
-            }
-            $parsed = $this->parseContent(substr($content, $offset, strlen($body)), $highlighter);
+        foreach (LineShape::injectedBodies($content) as [$language, $offset, $length]) {
+            $parsed = $highlighter->parse(substr($content, $offset, $length), $language === 'csv' ? new CsvLanguage() : new TsvLanguage());
             $out .= substr($content, $from, $offset - $from) . $parsed;
-            $replacements[] = [$offset, strlen($body), strlen($parsed)];
-            $from = $offset + strlen($body);
+            $replacements[] = [$offset, $length, strlen($parsed)];
+            $from = $offset + $length;
         }
 
         $out .= substr($content, $from);
@@ -52,10 +38,5 @@ final readonly class DelimitedFenceInjection implements Injection
         return property_exists(ParsedInjection::class, 'replacements')
             ? new ParsedInjection($out, replacements: $replacements)
             : new ParsedInjection($out);
-    }
-
-    public function parseContent(string $content, Highlighter $highlighter): string
-    {
-        return $highlighter->parse($content, $this->language === 'csv' ? new CsvLanguage() : new TsvLanguage());
     }
 }

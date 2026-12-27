@@ -78,7 +78,7 @@ class CarveLanguage extends BaseLanguage
      */
     public function getInjections(): array
     {
-        return [new DelimitedFenceInjection('csv'), new DelimitedFenceInjection('tsv')];
+        return [new DelimitedFenceInjection()];
     }
 
     /**
