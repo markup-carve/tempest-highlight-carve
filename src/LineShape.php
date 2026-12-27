@@ -678,14 +678,18 @@ final class LineShape
         if ($inside) {
             $this->fences->open($line, $this->lineBlock['prefix'] ?? null, null);
         } else {
-            $owner = $this->itemOwner($line, $depth);
-            $this->openFence($line, $body, $depth, $owner);
+            // Paragraph text, lazy lines included, stays in the containers of the paragraph.
+            $text = $this->open && trim($body) !== '' && !self::interrupts($body);
+            $owner = $text ? (end($this->itemColumns) ?: null) : $this->itemOwner($line, $depth);
+            if (!$text) {
+                $this->openFence($line, $body, $depth, $owner);
+            }
             $this->trackDiv($line, $body, $owner);
             $this->separators = TableRow::separators($body);
             $row = $this->separators !== null;
             $this->trackParagraph($body, $depth, $item, $row);
             $this->open = $this->open && !$this->fences->isOpen();
-            $this->trackLabel($line, $body, $depth, $this->lines[$offset]['lazy'], $row);
+            $this->trackLabel($line, $body, $depth, $this->lines[$offset]['lazy'], $row, $text);
             if (!$this->open && (str_contains($line, '# ') || str_contains($line, '= ')) && preg_match(self::HEADING, $line, $heading)) {
                 $this->labelPrefix = self::blank($heading[1]);
                 $this->headingLabel = true;
@@ -735,15 +739,15 @@ final class LineShape
     /**
      * A term (C2-B-069) and a caption (C2-B-146) hold text only: a line not indented past their marker starts a block.
      */
-    private function trackLabel(string $line, string $body, int $depth, bool $lazy, bool $row): void
+    private function trackLabel(string $line, string $body, int $depth, bool $lazy, bool $row, bool $text): void
     {
         $first = self::firstChar($body);
         if ($first === '%' && preg_match('/^[ \t]*%%(?!%)/', $body) === 1) {
             return;
         }
         $captionable = $first === '^' && (($this->captionable && $depth === $this->quotesAbove) || $depth < $this->quotesAbove);
-        $this->captionable = $row
-            || $this->closesCaptionableDiv($line)
+        $figure = !$text && $this->closesCaptionableDiv($line);
+        $this->captionable = $figure || $row
             || (!$lazy && ($first === '!' || $first === '$') && preg_match(self::CAPTIONED_LINE, $body) === 1);
         $this->quotesAbove = $depth;
         $found = !$lazy && (str_contains($line, ':: ') || str_contains($line, '^ ')) && preg_match(self::LABEL, $line, $label) === 1;
@@ -763,14 +767,14 @@ final class LineShape
      */
     private function closesCaptionableDiv(string $line): bool
     {
-        if ($this->lineBlock !== null || !str_contains($line, ':::') || preg_match('/^(' . self::CONTAINER_PREFIX . '[ \t]*)(:{3,})([^\n]*)$/', $line, $run) !== 1) {
+        if ($this->lineBlock !== null || ($this->captionableDivs === [] && !str_contains($line, ':::'))) {
             return false;
         }
         $owner = end($this->itemColumns) ?: null;
         while ($this->captionableDivs !== []) {
             [$prefix, $item, $width, $captionable] = $this->captionableDivs[array_key_last($this->captionableDivs)];
             $rest = $prefix->body($line);
-            if ($rest !== null && FencePrefix::indentation($rest) >= $prefix->indent) {
+            if ($rest !== null && (trim($rest) === '' || FencePrefix::indentation($rest) >= $prefix->indent)) {
                 if ($owner !== $item || !self::bareRun($rest, ':', $width)) {
                     break;
                 }
@@ -781,7 +785,7 @@ final class LineShape
             // Its quote or item ended.
             array_pop($this->captionableDivs);
         }
-        if (preg_match('/^(?:[-0-9A-Za-z_ \t\r]|$)/', $run[3]) === 1) {
+        if (preg_match('/^(' . self::CONTAINER_PREFIX . '[ \t]*)(:{3,})(?=[-0-9A-Za-z_ \t\r]|$)([^\n]*)$/', $line, $run) === 1) {
             $captionable = preg_match('/^ *(?:figure(?![-0-9A-Za-z_])|>)/', $run[3]) === 1;
             $this->captionableDivs[] = [new FencePrefix($run[1], $owner), $owner, strlen($run[2]), $captionable];
         }
@@ -806,7 +810,7 @@ final class LineShape
         $opens = $column === $this->descriptionColumn && preg_match('/^[ \t]*: +\S/', $body) === 1;
         if ($opens) {
             $this->description = new ItemColumn($depth, $column);
-        } elseif ($this->descriptionColumn === null || (!$this->open && $this->description?->owns($line, $depth) === false)) {
+        } elseif ($this->descriptionColumn === null || $this->description?->owns($line, $depth) === false) {
             $this->description = null;
         }
         // The innermost of an item and a description holds the fence.
@@ -854,7 +858,7 @@ final class LineShape
             return false;
         }
         $rest = $match[1];
-        if (preg_match('/^(?:`{3,}|:{3,}|%{3,}|\*{3,}[ \t]*\r?$|%%[ \t]*#(?:end)?region\b)/', $rest) || TableRow::separators($rest) !== null) {
+        if (self::interrupts($rest)) {
             return false;
         }
         if ($this->itemColumn !== null && preg_match(self::ITEM, $rest)) {
@@ -868,9 +872,23 @@ final class LineShape
         return true;
     }
 
+    /**
+     * Whether a line opens a block that ends the paragraph or label above it.
+     */
+    private static function interrupts(string $body): bool
+    {
+        return preg_match(self::FENCE_OR_BREAK, rtrim($body, "\r")) === 1 || preg_match('/^[ \t]*%%[ \t]*#(?:end)?region\b/', $body) === 1 || TableRow::separators($body) !== null;
+    }
+
     private function interruptsItem(string $body, int $depth): bool
     {
-        if ($this->itemColumn === null || $depth !== $this->itemDepth) {
+        if ($this->itemColumn === null) {
+            // The item may hold a block only, which the paragraph stands in.
+            $owner = end($this->itemColumns);
+
+            return $owner && $depth === $owner->depth && strspn($body, " \t") <= $owner->column;
+        }
+        if ($depth !== $this->itemDepth) {
             return false;
         }
 
