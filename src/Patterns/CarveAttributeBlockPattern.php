@@ -35,6 +35,8 @@ final readonly class CarveAttributeBlockPattern implements Pattern
 {
     use IsPattern;
 
+    private const string BLOCK = '/(?<match>' . LineShape::ATTRIBUTE_BLOCK . ')/';
+
     private const string RUN = '/(?:' . LineShape::ATTRIBUTE_BLOCK . ')++/';
 
     private const string LINE = '/^(?:\xEF\xBB\xBF)?' . LineShape::CONTAINER_PREFIX . '(?:: +)?[ \t]*(?:' . LineShape::ATTRIBUTE_BLOCK . ')+[ \t]*\r?$/';
@@ -48,7 +50,7 @@ final readonly class CarveAttributeBlockPattern implements Pattern
 
     public function getPattern(): string
     {
-        return '/(?<match>' . LineShape::ATTRIBUTE_BLOCK . ')/';
+        return self::BLOCK;
     }
 
     /**
@@ -62,12 +64,18 @@ final readonly class CarveAttributeBlockPattern implements Pattern
         $offset = 0;
         foreach (explode("\n", LineShape::text($content)->view(true)) as $line) {
             if (str_contains($line, '{') && !$states[$offset]['opaque'] && preg_match_all(self::RUN, $line, $runs, PREG_OFFSET_CAPTURE)) {
-                $block = !$states[$offset]['lazy'] && !$states[$offset]['lineBlock'] && preg_match(self::LINE, $line) === 1;
+                $row = isset($rows[$offset]);
+                $block = !$row && !$states[$offset]['lazy'] && !$states[$offset]['lineBlock'] && preg_match(self::LINE, $line) === 1;
                 foreach ($runs[0] as [$run, $at]) {
-                    if (!$block && !self::attached($line, $at, $states[$offset]['continues']) && !(isset($rows[$offset]) && $offset + $at > end($rows[$offset]))) {
+                    if (!$block && !self::attached($line, $at, $states[$offset]['continues']) && !($row && $offset + $at > end($rows[$offset]))) {
                         continue;
                     }
-                    preg_match_all($this->getPattern(), $run, $blocks, PREG_OFFSET_CAPTURE);
+                    if (!str_contains($run, '}{')) {
+                        $matches[] = [$run, $offset + $at];
+
+                        continue;
+                    }
+                    preg_match_all(self::BLOCK, $run, $blocks, PREG_OFFSET_CAPTURE);
                     foreach ($blocks['match'] as [$value, $start]) {
                         $matches[] = [$value, $offset + $at + $start];
                     }

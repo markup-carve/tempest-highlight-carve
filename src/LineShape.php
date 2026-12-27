@@ -346,6 +346,13 @@ final class LineShape
     private array $rows = [];
 
     /**
+     * The cell separators of the line behind its quote marks.
+     *
+     * @var list<int>|null
+     */
+    private ?array $separators = null;
+
+    /**
      * Whether the line above is a table row, which a `+` line continues.
      */
     private bool $rowAbove = false;
@@ -583,6 +590,7 @@ final class LineShape
     private function readLine(string $line, int $row, int $offset): void
     {
         $rowAbove = $this->rowAbove;
+        $this->separators = null;
         $this->rowAbove = false;
         if ($this->payload || $this->fences->consume($line, $offset, $this->lineBlock['width'] ?? 0)) {
             $closesMetadata = $this->payload && preg_match('/^---[ \t]*\r?$/', $line) === 1;
@@ -621,7 +629,7 @@ final class LineShape
         $bom = $row === 0 && str_starts_with($line, "\xEF\xBB\xBF") ? 3 : 0;
         $this->readBlock(substr($line, $bom), $offset, $inside, $bom);
         if (!$inside && !$this->lines[$offset]['continues'] && str_contains($line, '|')) {
-            $this->trackRow($line, $offset, $rowAbove);
+            $this->trackRow($line, $offset, $rowAbove, $bom);
         }
     }
 
@@ -631,7 +639,7 @@ final class LineShape
         $markers = $prefix[0] ?? '';
         $depth = substr_count($markers, '>');
         $body = substr($line, strlen($markers));
-        $item = preg_match(self::ITEM_WITH_CONTENT, $body) === 1;
+        $item = self::startsLikeItem($body) && preg_match(self::ITEM_WITH_CONTENT, $body) === 1;
         if ($this->endsParagraph($body, $depth)) {
             $this->open = false;
         }
@@ -660,7 +668,8 @@ final class LineShape
             $owner = $this->itemOwner($line, $depth);
             $this->fences->open($line, null, $owner);
             $this->trackDiv($line, $body, $owner);
-            $row = TableRow::separators($body) !== null;
+            $this->separators = TableRow::separators($body);
+            $row = $this->separators !== null;
             $this->trackParagraph($body, $depth, $item, $row);
             $this->trackLabel($line, $body, $depth, $this->lines[$offset]['lazy'], $row);
             if (!$this->open && (str_contains($line, '# ') || str_contains($line, '= ')) && preg_match(self::HEADING, $line, $heading)) {
@@ -678,14 +687,14 @@ final class LineShape
         return strlen($prefix[0] ?? '');
     }
 
-    private function trackRow(string $line, int $offset, bool $rowAbove): void
+    private function trackRow(string $line, int $offset, bool $rowAbove, int $bom): void
     {
-        $start = $line[0] === '|' ? 0 : $this->rowStart($line);
+        $start = $line[$bom] === '|' ? $bom : $this->rowStart($line);
         $row = substr($line, $start);
         if ($rowAbove && preg_match('/^[ \t]*\+/', $row, $plus) === 1) {
             $row = substr_replace($row, '|', strlen($plus[0]) - 1, 1);
         }
-        $separators = TableRow::separators($row);
+        $separators = $line[$bom] === '|' ? $this->separators : TableRow::separators($row);
         if ($separators === null) {
             return;
         }
@@ -949,6 +958,17 @@ final class LineShape
     private static function firstChar(string $text): string
     {
         return $text[strspn($text, " \t")] ?? "\n";
+    }
+
+    /**
+     * A cheap check that spares most text lines the marker expression.
+     */
+    private static function startsLikeItem(string $body): bool
+    {
+        $start = strspn($body, " \t");
+        $end = $start + strcspn($body, '.) ', $start);
+
+        return str_contains('-*.[', $body[$start] ?? "\n") || str_contains('.)', $body[$end] ?? "\n");
     }
 
     private static function closedBlock(string $text): bool

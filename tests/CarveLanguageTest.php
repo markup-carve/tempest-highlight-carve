@@ -109,6 +109,7 @@ final class CarveLanguageTest extends TestCase
         yield 'continued row keeps its pipes' => ["| a |\n+ b |\n", 'b <span class="hl-property">|</span>', true];
         yield 'escaped pipe and pipe in code separate no cells' => ["| a \\| `b|c` |\n", '`b|c`', true];
         yield 'row behind an item and quote marker' => ["- > | a |\n", 'hl-property">|</span> a <span class="hl-property">|</span>', true];
+        yield 'row behind a BOM' => ["\u{FEFF}| a |\n", 'hl-property">|</span> a <span class="hl-property">|</span>', true];
         yield 'U-050 false comment closer' => ["%%%\nhidden\n%%% visible?\nafter\n", 'hl-comment">after', true];
         yield 'U-055 GFM separator removed' => ["| a | b |\n|---|--:|\n", 'hl-property">|---', false];
         yield 'U-056 glued alignment removed' => ["|=< a |=> b |=~ c |\n", 'hl-property">|=&lt;', false];
