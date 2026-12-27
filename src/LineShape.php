@@ -362,6 +362,8 @@ final class LineShape
      */
     private bool $rowAbove = false;
 
+    private int $rowQuotes = 0;
+
     /**
      * Each open div: its container, the item that holds it, the width of its run and whether it takes a caption.
      *
@@ -627,7 +629,8 @@ final class LineShape
 
     private function readLine(string $line, int $row, int $offset): void
     {
-        $rowAbove = $this->rowAbove;
+        // A `+` row continues the row above in the same quotes.
+        $rowAbove = $this->rowAbove && preg_match('/^(?:[ \t]*> )*/', $line, $marks) === 1 && substr_count($marks[0], '>') === $this->rowQuotes;
         $this->separators = null;
         $inlineOpen = $this->inlineOpen;
         $this->inlineOpen = false;
@@ -718,7 +721,7 @@ final class LineShape
             }
             $this->trackDiv($line, $body, $owner);
             $this->separators = TableRow::separators($body);
-            $row = $this->separators !== null || ($rowAbove && $depth === $this->quotesAbove && preg_match('/^([ \t]*)\+(.*)$/s', $body, $plus) === 1 && TableRow::separators($plus[1] . '|' . $plus[2]) !== null);
+            $row = $this->separators !== null || ($rowAbove && preg_match('/^([ \t]*)\+(.*)$/s', $body, $plus) === 1 && TableRow::separators($plus[1] . '|' . $plus[2]) !== null);
             $this->trackParagraph($body, $depth, $item, $row);
             $this->open = $this->open && !$this->fences->isOpen();
             $this->trackLabel($line, $body, $depth, $this->lines[$offset]['lazy'], $row, $text);
@@ -773,6 +776,7 @@ final class LineShape
             return;
         }
         $this->rowAbove = true;
+        $this->rowQuotes = substr_count(self::blank(substr($line, 0, $start)), '>');
         foreach ($separators as $at) {
             if ($line[$start + $at] === '|') {
                 $this->rows[$offset][] = $offset + $start + $at;
@@ -813,7 +817,7 @@ final class LineShape
             if (isset($label['term'])) {
                 $this->descriptionColumn = strlen($label[1]) - strlen($line) + strlen($body);
             }
-        } elseif (!$lazy && strspn($body, " \t") <= $this->descriptionColumn && !preg_match('/^[ \t]*(?:: +\S|\r?$)/', $body)) {
+        } elseif (!$lazy && ((strspn($body, " \t") <= $this->descriptionColumn && !preg_match('/^[ \t]*(?:: +\S|\r?$)/', $body)) || ($this->description === null && self::interrupts($body)))) {
             $this->descriptionColumn = null;
         }
     }

@@ -92,6 +92,8 @@ final readonly class CarveDefinitionBodyPattern implements Pattern
                 return $body[$j];
             }
             if ($line[0] === ' ' || $line[0] === "\t") {
+                $fence = $fence || preg_match('/^[ \t]+(?:\||:{3})/', $line) === 1;
+
                 continue;
             }
             // A paragraph line after a blank starts a new block; without one it is lazy body text.
