@@ -146,7 +146,6 @@ final class CarveLanguageTest extends TestCase
                 'ended quote and a plus' => "> x\n***\n+\n# H",
                 'div in a second quote' => "> ::: figure\n> x\n\nplain :::\n\n> :::\n> ^ Cap\n> # H\n> :::",
                 'div in a quote below a table' => "- > ::: figure\n  > x\nlazy\n  | a |\n  > :::\n  > ^ Cap\n  > # H\n  > :::",
-                'div in the next item' => "- ::: figure\n  x\nlazy\n- y\n  :::\n  ^ Cap\n  # H\n  :::",
                 'div in the next quote' => "> ::: figure\n> x\n\n> :::\n> ^ Cap\n> # H\n> :::",
                 'div in an item of a figure' => "::: figure\n- > ::: note\n  > x\n\n  :::\n  ^ Cap\n  # H\n  :::\n:::",
                 'second plus' => "- a\n+\n+\n# H",

@@ -882,13 +882,7 @@ final class LineShape
 
     private function interruptsItem(string $body, int $depth): bool
     {
-        if ($this->itemColumn === null) {
-            // The item may hold a block only, which the paragraph stands in.
-            $owner = end($this->itemColumns);
-
-            return $owner && $depth === $owner->depth && strspn($body, " \t") <= $owner->column;
-        }
-        if ($depth !== $this->itemDepth) {
+        if ($this->itemColumn === null || $depth !== $this->itemDepth) {
             return false;
         }
 
