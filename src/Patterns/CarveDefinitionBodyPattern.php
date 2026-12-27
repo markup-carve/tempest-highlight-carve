@@ -71,6 +71,10 @@ final readonly class CarveDefinitionBodyPattern implements Pattern
         for ($j = $row - 1; $j >= 0; $j--) {
             $line = rtrim($lines[$j], "\r");
             if (isset($fenced[$j])) {
+                if (ltrim($line, " \t") !== $line) {
+                    continue;
+                }
+
                 return false;
             }
             if (trim($line) === '') {

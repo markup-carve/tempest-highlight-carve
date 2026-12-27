@@ -104,6 +104,14 @@ final class CarveLanguageTest extends TestCase
         yield 'attribute line in a paragraph is text' => ["Text\n{.lead}\n", 'hl-attribute', false];
         yield 'C2-B-171 equals sign glued to text' => ["|=price | unit |\n|=SUM(A1)| b |\n", '|=</span>', false];
         yield 'C2-B-171 empty header cell' => ["|=| a |\n", 'hl-property">|=</span>', true];
+        yield 'markers in a paragraph are text' => ["Text\n1.{hidden} [x] hello\n- [x] b\n. c\n", '<span', false];
+        yield 'sibling task below an item' => ["- [x] a\n- [ ] b\n", 'hl-value">[ ]</span> b', true];
+        yield 'colon in text holds no attribute' => ["Example:{id}\n", 'hl-attribute', false];
+        yield 'pipe in text holds no attribute' => ["A|{hidden} B\n", 'hl-attribute', false];
+        yield 'symbol with an attribute' => [":smile:{.a}\n", 'hl-attribute">{.a}</span>', true];
+        yield 'attribute line below a continued row' => ["| a |\n+ b |\n{.x}\nText\n", 'hl-attribute">{.x}</span>', true];
+        yield 'second definition below a comment block' => [":: T\n: a\n  %%%\n  note\n  %%%\n: b\n", 'hl-property">:</span> b', true];
+        yield 'colon line without a term' => [": {hidden}\ntext\n", 'hl-attribute', false];
         yield 'pipe in text' => ["A | B\n", 'hl-property', false];
         yield 'C2-B-166 unclosed row' => ["| not a row\n", 'hl-property', false];
         yield 'continued row keeps its pipes' => ["| a |\n+ b |\n", 'b <span class="hl-property">|</span>', true];

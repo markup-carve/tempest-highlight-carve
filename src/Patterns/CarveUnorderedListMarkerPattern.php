@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace MarkupCarve\TempestHighlight\Patterns;
 
-use MarkupCarve\TempestHighlight\LineBlockPattern;
+use MarkupCarve\TempestHighlight\ItemMarkerPattern;
 use MarkupCarve\TempestHighlight\LineShape;
 use Tempest\Highlight\Pattern;
 use Tempest\Highlight\PatternTest;
@@ -20,7 +20,7 @@ use Tempest\Highlight\Tokens\TokenTypeEnum;
 #[PatternTest(input: '-  ', output: null)]
 final readonly class CarveUnorderedListMarkerPattern implements Pattern
 {
-    use LineBlockPattern;
+    use ItemMarkerPattern;
 
     private const bool INLINE = false;
 
