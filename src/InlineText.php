@@ -159,7 +159,7 @@ final class InlineText
     {
         $lines = explode("\n", substr($this->source, $start, $end - $start));
         // The value token of raw content, which takes one backtick, holds its format too.
-        $format = $sigil === 0 && count($lines) === 1 && $this->source[$start + 1] !== '`' && preg_match('/\G\{=[A-Za-z][A-Za-z0-9_-]*+\}/', $this->source, $raw, 0, $end) === 1 ? strlen($raw[0]) : 0;
+        $format = ($sigil === 0 || $this->source[$start - 1] === '!') && count($lines) === 1 && $this->source[$start + 1] !== '`' && preg_match('/\G\{=[A-Za-z][A-Za-z0-9_-]*+\}/', $this->source, $raw, 0, $end) === 1 ? strlen($raw[0]) : 0;
         foreach ($lines as $row => $line) {
             $cut = 0;
             if ($row > 0) {

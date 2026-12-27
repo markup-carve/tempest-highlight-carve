@@ -138,6 +138,7 @@ final class CarveLanguageTest extends TestCase
         yield 'link behind an unbalanced bracket in a destination' => ["[x](abc[def) [foo](bar)\n", 'hl-type">[foo](bar)</span>', true];
         yield 'format behind code in two backticks' => ["# test ``hi``{=html} tail\n", 'hl-keyword">{=html} tail</span>', true];
         yield 'comment in deep quotes' => [str_repeat('> ', 2000) . "a\n" . str_repeat('> ', 2000) . "%% note\n", 'hl-comment">%% note', true];
+        yield 'heading text behind verbatim code with a format' => ["# aa !`hi`{=html} tail\n", 'hl-keyword"> tail</span>', true];
         yield 'heading text behind raw content' => ["# ABC `hello`{=foo1} tail\n", 'hl-keyword"> tail</span>', true];
         yield 'pipe in text' => ["A | B\n", 'hl-property', false];
         yield 'C2-B-166 unclosed row' => ["| not a row\n", 'hl-property', false];
