@@ -135,12 +135,43 @@ final class CarveLanguageTest extends TestCase
         yield 'row behind a quoted footnote label in a quote' => ["> [^\"a\"]: | a |\n", 'hl-property">|', false];
         yield 'footnote text in a single-quoted attribute' => ["-{title='a [^n]: b'} | a |\n", 'hl-property">|', true];
         yield 'footnote text in an attribute' => ["-{title=\"a [^n]: b\"} > | a |\n  > + b |\n", 'b <span class="hl-property">|</span>', true];
+        yield 'code over a lazy line that looks like a comment' => ["a `b\n> %% note\nc` end\n", 'hl-comment', false];
+        yield 'link behind an unbalanced bracket in a destination' => ["[x](abc[def) [foo](bar)\n", 'hl-type">[foo](bar)</span>', true];
+        yield 'format behind code in two backticks' => ["# test ``hi``{=html} tail\n", 'hl-keyword">{=html} tail</span>', true];
+        yield 'comment in deep quotes' => [str_repeat('> ', 2000) . "a\n" . str_repeat('> ', 2000) . "%% note\n", 'hl-comment">%% note', true];
+        yield 'heading text behind verbatim code with a format' => ["# aa !`hi`{=html} tail\n", 'hl-keyword"> tail</span>', true];
+        yield 'heading text behind raw content' => ["# ABC `hello`{=foo1} tail\n", 'hl-keyword"> tail</span>', true];
         yield 'pipe in text' => ["A | B\n", 'hl-property', false];
         yield 'C2-B-166 unclosed row' => ["| not a row\n", 'hl-property', false];
         yield 'continued row keeps its pipes' => ["| a |\n+ b |\n", 'b <span class="hl-property">|</span>', true];
         yield 'escaped pipe and pipe in code separate no cells' => ["| a \\| `b|c` |\n", '`b|c`', true];
         yield 'row behind an item and quote marker' => ["- > | a |\n", 'hl-property">|</span> a <span class="hl-property">|</span>', true];
         yield 'row behind a BOM' => ["\u{FEFF}| a |\n", 'hl-property">|</span> a <span class="hl-property">|</span>', true];
+        yield 'C2-I-015 code across lines, first line' => ["line `code\n*hidden*` ok\n", 'hl-value">`code</span>', true];
+        yield 'C2-I-015 code across lines, second line' => ["line `code\n*hidden*` ok\n", 'hl-value">*hidden*`</span> ok', true];
+        yield 'code across quoted lines keeps the quote marks' => ["> a `b\n> c` d\n", '<span class="hl-property">&gt;</span> <span class="hl-value">c`</span> d', true];
+        yield 'code ends with its paragraph' => ["a `b\n\nc` d\n", 'hl-value', false];
+        yield 'code ends at a comment line' => ["a `b\n%% c\nd` e\n", 'hl-value', false];
+        yield 'code ends with its line of verse' => ["::: |\na `b\nc` d\n:::\n", 'hl-value', false];
+        yield 'code ends with its cell' => ["| a `b |\n| c` d |\n", 'hl-value', false];
+        yield 'code across a heading continuation' => ["# a `b\n  c` d\n", 'hl-value">c`</span><span class="hl-keyword"> d</span>', true];
+        yield 'C2-I-017 unmatched backtick in a heading' => ["# `open %% note\n", 'hl-keyword"># `open </span><span class="hl-comment">%% note</span>', true];
+        yield 'unmatched backtick in a caption' => ["| a |\n^ `open %% note\n", ' `open <span class="hl-comment">%% note</span>', true];
+        yield 'C2-I-005 code hides a closing star' => ["*a `b* c`\n", '*a <span class="hl-value">`b* c`</span>', true];
+        yield 'C2-I-005 escape hides a closing star' => ["*a \\* b*\n", 'b*</span>', true];
+        yield 'C2-I-005 link destination hides a closing slash' => ["/a [b](c/d) e/\n", ' e/</span>', true];
+        yield 'C2-B-223 emphasis ends with its cell' => ["| *one | two* |\n", 'hl-generic', false];
+        yield 'C2-B-223 bold italic ends with its cell' => ["| */one | two/* |\n", 'hl-generic', false];
+        yield 'emphasis in a cell' => ["| *one* | two |\n", 'hl-generic">*one*</span>', true];
+        yield 'pipe in text does not end emphasis' => ["*a|b*\n", 'hl-generic">*a|b*</span>', true];
+        yield 'C2-B-133 comment ends with its cell' => ["| a %% b | *c* |\n", 'hl-generic">*c*</span>', true];
+        yield 'C2-I-047 letters outside ASCII bound no emphasis' => ["λ*yes*λ é/foo/é\n", 'hl-generic', false];
+        yield 'C2-I-047 strong between underscores' => ["_*a*_\n", '_<span class="hl-generic">*a*</span>_', true];
+        yield 'C2-I-048 emphasis between underscores' => ["_/b/_\n", '_<span class="hl-generic">/b/</span>_', true];
+        yield 'emphasis in typographic quotes' => ["“*a*”\n", 'hl-generic">*a*</span>', true];
+        yield 'C2-I-067 balanced link destination' => ["[docs](https://example.org/a_(b))\n", '(b))</span>', true];
+        yield 'C2-I-067 whitespace in a link destination' => ["[bad](a b)\n", 'hl-type', false];
+        yield 'C2-I-021 raw format with a digit' => ["`x`{=foo1}\n", 'hl-value">`x`{=foo1}</span>', true];
 
         foreach (
             [

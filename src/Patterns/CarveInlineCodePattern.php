@@ -11,17 +11,22 @@ use Tempest\Highlight\PatternTest;
 use Tempest\Highlight\Tokens\TokenTypeEnum;
 
 /**
- * Inline code span.
+ * Inline code span, one token per line. A run of backticks without a matching run in the same inline content is text
+ * (C2-I-015, C2-I-017, C2-I-119).
  */
 #[PatternTest(input: 'use `code` here', output: '`code`')]
-#[PatternTest(input: '= Heading with `open code', output: '`open code')]
+#[PatternTest(input: 'a `b
+> c` d', output: '`b')]
+#[PatternTest(input: '= Heading with `open code', output: null)]
+#[PatternTest(input: 'a `b' . "\n\n" . 'c` d', output: null)]
+#[PatternTest(input: '| a `b |' . "\n" . '| c` d |', output: null)]
 final readonly class CarveInlineCodePattern implements Pattern
 {
     use IsPattern;
 
     public function getPattern(): string
     {
-        return '/\\\\.(*SKIP)(*F)|(?<match>(?:(?<!`)|(?<=\\\\`))(`++)(?:(?!(?<!`)\2(?!`))[^\n])*(?:(?<!`)\2(?!`)|$))/m';
+        return '/(?<match>(?<!`)(`++)(?!`)(?s:.+?)(?<!`)\2(?!`))/';
     }
 
     /**
@@ -29,22 +34,7 @@ final readonly class CarveInlineCodePattern implements Pattern
      */
     public function match(string $content): array
     {
-        $matches = [];
-        $offset = 0;
-        $text = LineShape::text($content)->ends;
-        foreach (explode("\n", $content) as $line) {
-            $pattern = $this->getPattern();
-            if (isset($text[$offset]) || !preg_match('/^(?:> )*(?:(?:#{1,6}|={1,6}) |\^ )/', $line)) {
-                $pattern = str_replace('|$)', ')', $pattern);
-            }
-            preg_match_all($pattern, $line, $found, PREG_OFFSET_CAPTURE);
-            foreach ($found['match'] as [$value, $start]) {
-                $matches[] = [$value, $offset + $start];
-            }
-            $offset += strlen($line) + 1;
-        }
-
-        return ['match' => $matches];
+        return ['match' => LineShape::inline($content)->codes];
     }
 
     public function getTokenType(): TokenTypeEnum

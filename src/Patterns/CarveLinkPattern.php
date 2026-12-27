@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MarkupCarve\TempestHighlight\Patterns;
 
+use MarkupCarve\TempestHighlight\LinkDestination;
 use Tempest\Highlight\IsPattern;
 use Tempest\Highlight\Pattern;
 use Tempest\Highlight\PatternTest;
@@ -13,6 +14,12 @@ use Tempest\Highlight\Tokens\TokenTypeEnum;
  * Inline link, and the wiki-style reference link that resolves to a heading.
  */
 #[PatternTest(input: '[text](url)', output: '[text](url)')]
+#[PatternTest(input: '[docs](https://example.org/a_(b))', output: '[docs](https://example.org/a_(b))')]
+#[PatternTest(input: '[text](url "a) b") c', output: '[text](url "a) b")')]
+#[PatternTest(input: '[bad](a b)', output: null)]
+#[PatternTest(input: '[bad](a\ b)', output: null)]
+#[PatternTest(input: '\[outer]([real](url))', output: '[real](url)')]
+#[PatternTest(input: '[bad](a(b)', output: null)]
 #[PatternTest(input: '[Page Name][]', output: '[Page Name][]')]
 final readonly class CarveLinkPattern implements Pattern
 {
@@ -20,7 +27,15 @@ final readonly class CarveLinkPattern implements Pattern
 
     public function getPattern(): string
     {
-        return '(?<match>\\[[^\\]\\n]+\\]\\([^)\\n]*\\)|\\[[^\\]\\n]+\\]\\[[^\\]\\n]*\\])';
+        return '/' . LinkDestination::ESCAPED . '|(?<match>\\[[^\\]\\n]+\\](?:(?<open>\\()|\\[[^\\]\\n]*\\]))/';
+    }
+
+    /**
+     * @return array{match: list<array{string, int}>}
+     */
+    public function match(string $content): array
+    {
+        return ['match' => LinkDestination::matches($this->getPattern(), $content)];
     }
 
     public function getTokenType(): TokenTypeEnum

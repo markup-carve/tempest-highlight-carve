@@ -44,7 +44,8 @@ final readonly class CarveInlineDirectivePattern implements Pattern
         $closing = [];
         $length = strlen($content);
         for ($i = 0; $i < $length; $i++) {
-            $char = $content[$i];
+            $i += strcspn($content, "\\`\n[]", $i);
+            $char = $content[$i] ?? '';
             if ($char === '\\' && $i + 1 < $length && $content[$i + 1] !== "\n") {
                 $i++;
             } elseif ($char === '`') {

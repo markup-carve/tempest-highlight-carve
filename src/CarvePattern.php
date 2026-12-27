@@ -14,7 +14,7 @@ final readonly class CarvePattern implements Pattern
         match as private matchSource;
     }
 
-    public function __construct(private string $pattern, private TokenTypeEnum $tokenType, private bool $block = false)
+    public function __construct(private string $pattern, private TokenTypeEnum $tokenType, private bool $block = false, private bool $inline = false)
     {
     }
 
@@ -23,6 +23,14 @@ final readonly class CarvePattern implements Pattern
      */
     public function match(string $content): array
     {
+        if ($this->inline) {
+            $inline = LineShape::inline($content);
+            preg_match_all($this->getPattern() . $inline->modifier, $inline->view(), $found, PREG_OFFSET_CAPTURE);
+
+            // Tempest renders the matched value itself, and the view hides parts of it.
+            return ['match' => array_map(static fn (array $match): array => [substr($content, $match[1], strlen($match[0])), $match[1]], $found['match'])];
+        }
+
         return $this->matchSource($this->block ? LineShape::text($content)->view(false) : $content);
     }
 
