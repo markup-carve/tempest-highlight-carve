@@ -7,6 +7,7 @@ namespace MarkupCarve\TempestHighlight\Injections;
 use MarkupCarve\TempestHighlight\CsvLanguage;
 use MarkupCarve\TempestHighlight\LineShape;
 use MarkupCarve\TempestHighlight\TsvLanguage;
+use Tempest\Highlight\Escape;
 use Tempest\Highlight\Highlighter;
 use Tempest\Highlight\Injection;
 use Tempest\Highlight\ParsedInjection;
@@ -26,7 +27,7 @@ final readonly class DelimitedFenceInjection implements Injection
         $out = '';
         $from = 0;
         foreach (LineShape::injectedBodies($content) as [$language, $offset, $length]) {
-            $parsed = $highlighter->parse(substr($content, $offset, $length), $language === 'csv' ? new CsvLanguage() : new TsvLanguage());
+            $parsed = $this->highlight(substr($content, $offset, $length), $language, $highlighter);
             $out .= substr($content, $from, $offset - $from) . $parsed;
             $replacements[] = [$offset, $length, strlen($parsed)];
             $from = $offset + $length;
@@ -38,5 +39,27 @@ final readonly class DelimitedFenceInjection implements Injection
         return property_exists(ParsedInjection::class, 'replacements')
             ? new ParsedInjection($out, replacements: $replacements)
             : new ParsedInjection($out);
+    }
+
+    /**
+     * Mark the highlighted body as finished, so no Carve pattern reads it. The indentation stays outside the spans: it
+     * tells the later scan which item holds the row.
+     */
+    private function highlight(string $body, string $language, Highlighter $highlighter): string
+    {
+        $indents = [];
+        $rows = [];
+        foreach (explode("\n", $body) as $row) {
+            $indent = strspn($row, $language === 'csv' ? " \t" : ' ');
+            $indents[] = substr($row, 0, $indent);
+            $rows[] = substr($row, $indent);
+        }
+        $parsed = explode("\n", $highlighter->parse(implode("\n", $rows), $language === 'csv' ? new CsvLanguage() : new TsvLanguage()));
+        $out = array_shift($parsed);
+        foreach ($parsed as $index => $row) {
+            $out .= "\n" . $indents[$index + 1] . $row;
+        }
+
+        return $indents[0] . Escape::injection($out);
     }
 }

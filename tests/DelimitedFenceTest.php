@@ -1,0 +1,71 @@
+<?php
+
+declare(strict_types=1);
+
+namespace MarkupCarve\TempestHighlight\Test;
+
+use MarkupCarve\TempestHighlight\CarveLanguage;
+use MarkupCarve\TempestHighlight\CsvLanguage;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use Tempest\Highlight\Highlighter;
+
+final class DelimitedFenceTest extends TestCase
+{
+    private function highlight(string $source): string
+    {
+        $html = (new Highlighter())->parse($source, new CarveLanguage());
+        self::assertSame($source, html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5));
+        self::assertStringNotContainsString('display: none', $html);
+
+        return $html;
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function literalFields(): iterable
+    {
+        foreach (['https://example.org', '{_data_}', '{*b*}', '{+a+}', '{-d-}', '{~b~}', '{:x:y:}', '/b/ *c* `d` # e'] as $field) {
+            yield $field => [$field];
+        }
+    }
+
+    #[DataProvider('literalFields')]
+    public function testFieldsStayLiteralAndHoldNoCarveTokens(string $field): void
+    {
+        foreach (['csv' => ',', 'tsv' => "\t"] as $language => $separator) {
+            foreach (["{$field}{$separator}2", "x{$separator}{$field}", "x{$separator}{$field}{$separator}z"] as $row) {
+                $html = $this->highlight("```{$language}\n{$row}\n```\n\n# After\n");
+                self::assertStringContainsString("<span class=\"hl-variable\">{$field}</span>", $html);
+                self::assertStringContainsString('<span class="hl-keyword"># After</span>', $html);
+            }
+        }
+    }
+
+    public function testQuotedUrlIsOneString(): void
+    {
+        $html = $this->highlight("```csv\n\"https://example.org/a\",2\n```\n");
+        self::assertStringContainsString('<span class="hl-value">&quot;https://example.org/a&quot;</span><span class="hl-operator">,</span>', $html);
+    }
+
+    public function testStandaloneLanguageKeepsTempestMarkersLiteral(): void
+    {
+        self::assertSame(
+            '<span class="hl-variable">{_a_}</span><span class="hl-operator">,</span><span class="hl-variable">b</span>',
+            (new Highlighter())->parse('{_a_},b', new CsvLanguage()),
+        );
+    }
+
+    public function testFenceInAnItemStillEndsAtItsCloser(): void
+    {
+        $html = $this->highlight("- a\n\n  ```csv\n  x,y\n    k,\"a\n  b\"\n\n  p,q\n  ```\n\n  text\n");
+        self::assertStringContainsString("<span class=\"hl-comment\">  ```</span>\n\n  text\n", $html);
+    }
+
+    public function testLongBodyKeepsItsColors(): void
+    {
+        $html = $this->highlight("```csv\n" . str_repeat("a,https://example.org\n", 5000) . "```\n");
+        self::assertSame(5000, substr_count($html, 'hl-variable">https://example.org</span>'));
+    }
+}
