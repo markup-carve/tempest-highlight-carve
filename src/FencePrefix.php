@@ -50,7 +50,7 @@ final class FencePrefix
         return self::column(substr($line, 0, strspn($line, " \t")));
     }
 
-    private static function column(string $indent): int
+    public static function column(string $indent): int
     {
         if (!str_contains($indent, "\t")) {
             return strlen($indent);
@@ -61,6 +61,20 @@ final class FencePrefix
         }
 
         return $column;
+    }
+
+    /**
+     * The bytes of the indentation from $at that reaches the column $to.
+     */
+    public static function marginBytes(string $line, int $at, int $to): int
+    {
+        $end = $at + strspn($line, " \t", $at);
+        $next = $at;
+        for ($column = 0; $next < $end && $column < $to; $next++) {
+            $column += $line[$next] === "\t" ? 4 - $column % 4 : 1;
+        }
+
+        return $next - $at;
     }
 
     public function body(string $line): ?string

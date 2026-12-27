@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MarkupCarve\TempestHighlight\Injections;
 
 use MarkupCarve\TempestHighlight\CsvLanguage;
+use MarkupCarve\TempestHighlight\FencePrefix;
 use MarkupCarve\TempestHighlight\LineShape;
 use MarkupCarve\TempestHighlight\TsvLanguage;
 use Tempest\Highlight\Escape;
@@ -26,8 +27,8 @@ final readonly class DelimitedFenceInjection implements Injection
         $replacements = [];
         $out = '';
         $from = 0;
-        foreach (LineShape::injectedBodies($content) as [$language, $offset, $length, $quotes]) {
-            $parsed = $this->highlight(substr($content, $offset, $length), $language, $quotes, $highlighter);
+        foreach (LineShape::injectedBodies($content) as [$language, $offset, $length, $quotes, $margin]) {
+            $parsed = $this->highlight(substr($content, $offset, $length), $language, $quotes, $margin, $highlighter);
             $out .= substr($content, $from, $offset - $from) . $parsed;
             $replacements[] = [$offset, $length, strlen($parsed)];
             $from = $offset + $length;
@@ -48,15 +49,16 @@ final readonly class DelimitedFenceInjection implements Injection
      * @param string $body
      * @param string $language
      * @param list<int> $quotes
+     * @param int $margin
      * @param \Tempest\Highlight\Highlighter $highlighter
      */
-    private function highlight(string $body, string $language, array $quotes, Highlighter $highlighter): string
+    private function highlight(string $body, string $language, array $quotes, int $margin, Highlighter $highlighter): string
     {
         $prefixes = [];
         $rows = [];
         foreach (explode("\n", $body) as $index => $row) {
             $quote = $quotes[$index] ?? 0;
-            $width = $quote + strspn($row, $language === 'csv' ? " \t" : ' ', $quote);
+            $width = $quote + FencePrefix::marginBytes($row, $quote, $margin);
             $prefixes[] = substr($row, 0, $width);
             $rows[] = substr($row, $width);
         }
@@ -67,6 +69,15 @@ final readonly class DelimitedFenceInjection implements Injection
             $out .= ($index === 0 ? '' : "\n" . $prefixes[$index]) . ($split && $row !== '' ? Escape::injection($row) : $row);
         }
 
-        return $prefixes[0] . ($split ? $out : Escape::injection($out));
+        if ($split) {
+            return $prefixes[0] . $out;
+        }
+        // A marker in a blank row would give that row content left of its container.
+        $start = (int)strrpos("\n" . substr($out, 0, strspn($out, " \t\r\n")), "\n");
+        $start += $start > 0 ? strlen($prefixes[substr_count($out, "\n", 0, $start)]) : 0;
+        $end = max($start, strlen(rtrim($out)));
+        $end += strcspn($out, "\n", $end);
+
+        return $prefixes[0] . substr($out, 0, $start) . ($end > $start ? Escape::injection(substr($out, $start, $end - $start)) : '') . substr($out, $end);
     }
 }

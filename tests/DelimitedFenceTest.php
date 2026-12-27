@@ -94,6 +94,24 @@ final class DelimitedFenceTest extends TestCase
         self::assertStringContainsString("<span class=\"hl-value\">b&quot;</span><span class=\"hl-operator\">\t</span>", $html);
     }
 
+    public function testBlankRowsAtEitherEndLeaveTheFenceInItsItem(): void
+    {
+        foreach (["\n  x,y\n", "  x,y\n\n", "\n\n  x,y\n \n", "\n"] as $body) {
+            $html = $this->highlight("- ```csv\n{$body}  ```\n\n  *after*\n");
+            self::assertStringContainsString("<span class=\"hl-comment\">  ```</span>\n\n  <span", $html, $body);
+            self::assertSame(0, substr_count($html, 'carve-code'), $body);
+        }
+    }
+
+    public function testIndentationOfTheFenceIsNoDataAndTheRestIs(): void
+    {
+        $html = $this->highlight("- ```tsv\n\t\tb\n  ```\n\n  *after*\n");
+        self::assertStringContainsString("\n\t<span class=\"hl-injection\"><span class=\"hl-operator\">\t</span><span class=\"hl-variable\">b</span>", $html);
+        self::assertSame(0, substr_count($html, 'carve-code'));
+        self::assertStringContainsString('<span class="hl-variable"> </span><span class="hl-operator">,</span>', $this->highlight("```csv\n ,b\n```\n"));
+        self::assertStringContainsString('  <span class="hl-injection"><span class="hl-value">&quot;a&quot;', $this->highlight("  ```csv\n  \"a\",b\n  ```\n"));
+    }
+
     public function testLongBodyKeepsItsColors(): void
     {
         $html = $this->highlight("```csv\n" . str_repeat("a,https://example.org\n", 5000) . "```\n");
