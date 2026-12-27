@@ -15,11 +15,11 @@ final readonly class ItemColumn
 
     public function owns(string $line, int $depth): bool
     {
-        if (trim($line) === '') {
-            return true;
-        }
         if ($this->depth > $depth) {
             return false;
+        }
+        if (trim($line) === '') {
+            return true;
         }
         $rest = LineShape::insideQuotes($line, $this->depth);
 
