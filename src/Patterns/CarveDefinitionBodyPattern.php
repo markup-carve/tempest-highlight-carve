@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace MarkupCarve\TempestHighlight\Patterns;
 
-use MarkupCarve\TempestHighlight\FencedLines;
 use MarkupCarve\TempestHighlight\LineShape;
+use MarkupCarve\TempestHighlight\TableRow;
 use Tempest\Highlight\Pattern;
 use Tempest\Highlight\PatternTest;
 use Tempest\Highlight\Tokens\TokenTypeEnum;
@@ -36,11 +36,15 @@ final readonly class CarveDefinitionBodyPattern implements Pattern
     public function match(string $content): array
     {
         $lines = explode("\n", LineShape::text($content)->view(false));
-        $fenced = FencedLines::of($lines);
+        $opaque = LineShape::inertLines($content);
+        $fenced = [];
         $body = [];
         $found = [];
         $offset = 0;
         foreach ($lines as $row => $line) {
+            if (isset($opaque[$offset])) {
+                $fenced[$row] = true;
+            }
             $body[$row] = !isset($fenced[$row]) && preg_match('/^:[ \t]/', $line) && $this->underTerm($lines, $fenced, $body, $row);
             if ($body[$row]) {
                 $found[] = [':', $offset];
@@ -64,24 +68,35 @@ final readonly class CarveDefinitionBodyPattern implements Pattern
      */
     private function underTerm(array $lines, array $fenced, array $body, int $row): bool
     {
-        $blank = false;
+        $blank = $fence = $text = false;
         for ($j = $row - 1; $j >= 0; $j--) {
             $line = rtrim($lines[$j], "\r");
             if (isset($fenced[$j])) {
+                if (ltrim($line, " \t") !== $line) {
+                    $fence = true;
+
+                    continue;
+                }
+
                 return false;
             }
             if (trim($line) === '') {
                 $blank = true;
+                $fence = $fence || $text;
 
                 continue;
             }
             if (str_starts_with($line, ':: ')) {
-                return true;
+                // A block below the term itself ends the list.
+                return !$fence;
             }
             if (preg_match('/^:[ \t]/', $line)) {
                 return $body[$j];
             }
             if ($line[0] === ' ' || $line[0] === "\t") {
+                $fence = $fence || TableRow::separators($line) !== null || preg_match('/^[ \t]+' . LineShape::COLON_FENCE . '/', $line) === 1;
+                $text = $text || preg_match('/^[ \t]+%%(?!%|[ \t]*#(?:end)?region\b)/', $line) !== 1;
+
                 continue;
             }
             // A paragraph line after a blank starts a new block; without one it is lazy body text.

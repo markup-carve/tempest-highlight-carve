@@ -22,6 +22,13 @@ final class LineBlockText
      */
     public private(set) array $ends = [];
 
+    /**
+     * The offset behind the container prefix of each line.
+     *
+     * @var array<int, int>
+     */
+    public private(set) array $bodies = [];
+
     private ?string $blocks = null;
 
     private ?string $inline = null;
@@ -30,8 +37,9 @@ final class LineBlockText
     {
     }
 
-    public function add(int $offset, string $line): void
+    public function add(int $offset, string $line, int $prefix): void
     {
+        $this->bodies[$offset] = $offset + $prefix;
         $this->ends[$offset] = $offset + strlen($line);
     }
 
