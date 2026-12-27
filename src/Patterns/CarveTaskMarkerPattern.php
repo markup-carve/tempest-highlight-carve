@@ -17,6 +17,10 @@ use Tempest\Highlight\Tokens\TokenTypeEnum;
 #[PatternTest(input: '- [?] maybe', output: '[?]')]
 #[PatternTest(input: '- [/] started', output: '[/]')]
 #[PatternTest(input: '- [!] blocked', output: '[!]')]
+#[PatternTest(input: '- [!](/path)', output: null)]
+#[PatternTest(input: '- [!]text', output: null)]
+#[PatternTest(input: '-  [/] text', output: null)]
+#[PatternTest(input: '- [x]', output: null)]
 final readonly class CarveTaskMarkerPattern implements Pattern
 {
     use LineBlockPattern;
@@ -25,7 +29,7 @@ final readonly class CarveTaskMarkerPattern implements Pattern
 
     public function getPattern(): string
     {
-        return '/^[ \\t]*(?:[-*+]|\\d+[.)]|\\.)[ \\t]+(?<match>\\[[ xX\\-_>\\/!?]\\])/m';
+        return '/^[ \\t]*(?:[-*+]|\\d+[.)]|\\.) (?<match>\\[[ xX\\-_>\\/!?]\\])(?= +[^ \\t\\r\\n])/m';
     }
 
     public function getTokenType(): TokenTypeEnum
