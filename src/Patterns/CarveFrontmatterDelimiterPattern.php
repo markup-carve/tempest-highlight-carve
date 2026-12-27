@@ -11,8 +11,8 @@ use Tempest\Highlight\PatternTest;
 use Tempest\Highlight\Tokens\TokenTypeEnum;
 
 /**
- * Opener of a metadata block: frontmatter on line 1, or a typed opener after line 1 at column 0 below a blank line or
- * top-level attribute lines (C2-B-161, C2-B-164, C2-B-232, C2-B-233).
+ * Opener and closer of a metadata block: frontmatter on line 1, or a typed opener after line 1 at column 0 below a
+ * blank line or top-level attribute lines (C2-B-161, C2-B-164, C2-B-232, C2-B-233).
  */
 #[PatternTest(input: '---
 title: x
