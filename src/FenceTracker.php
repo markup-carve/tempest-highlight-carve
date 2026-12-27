@@ -11,6 +11,12 @@ final class FenceTracker
      */
     private const string INJECTED = '/^ ?(csv|tsv)(?:[ \t"\[{][^\n]*)?\r?$/';
 
+    private const string COMMENT = '/^(' . LineShape::CONTAINER_PREFIX . '[ \t]*)(%{3,})/';
+
+    private const string DESCRIPTION_COMMENT = '/^(' . LineShape::CONTAINER_PREFIX . ': [ \t]*)(%{3,})/';
+
+    private const string CODE = '/^(' . LineShape::CONTAINER_PREFIX . '[ \t]*)(`{3,})([^`\n]*)$/';
+
     /**
      * @var list<array{string, int}>
      */
@@ -33,9 +39,10 @@ final class FenceTracker
     private int $indent = 0;
 
     /**
-     * Injected bodies by start offset: the language, and the end offset once a closer or the container ended them.
+     * Injected bodies by start offset: the language, the end offset once a closer or the container ended them, and the
+     * bytes of the quote marks before each row, where the fence stands in a quote, and the margin of the rows.
      *
-     * @var array<int, array{string, int|null}>
+     * @var array<int, array{string, int|null, list<int>, int}>
      */
     public private(set) array $bodies = [];
 
@@ -44,14 +51,6 @@ final class FenceTracker
     private ?int $body = null;
 
     private ?string $comment = null;
-
-    /**
-     * Preserve the flat code-coloring convention in documents without a line-block candidate.
-     * Locating line blocks requires container ownership and same-container closers (C2-B-109).
-     */
-    public function __construct(private readonly bool $trackContainers)
-    {
-    }
 
     public function consume(string $line, int $offset, int $lineWidth = 0): bool
     {
@@ -74,17 +73,24 @@ final class FenceTracker
         return true;
     }
 
+    public function isOpen(): bool
+    {
+        return $this->fence !== null || $this->comment !== null;
+    }
+
+    public function inComment(): bool
+    {
+        return $this->comment !== null;
+    }
+
     private function owns(string $rest): bool
     {
-        $column = $this->trackContainers ? FencePrefix::indentation($rest) : strspn($rest, " \t");
-
-        return trim($rest) === '' || $column >= $this->indent;
+        return trim($rest) === '' || FencePrefix::indentation($rest) >= $this->indent;
     }
 
     private function consumeCode(string $line, int $offset): bool
     {
         $rest = $this->prefix?->body($line);
-        $column = $rest === null ? 0 : strspn($rest, " \t");
         if ($rest === null || !$this->owns($rest)) {
             // The quote or item ended. Reconsider this line outside the fence.
             $this->fence = null;
@@ -94,15 +100,16 @@ final class FenceTracker
         }
         if ($this->injected !== null && $this->body === null) {
             $this->body = $offset;
-            $this->bodies[$offset] = [$this->injected, null];
+            $this->bodies[$offset] = [$this->injected, null, [], $this->prefix->margin];
         }
-        if (($this->trackContainers || $this->injected !== null || $column === $this->indent) && LineShape::bareRun($rest, '`', strlen((string)$this->fence))) {
+        if (LineShape::bareRun($rest, '`', strlen((string)$this->fence))) {
             $this->fence = null;
             $this->endBody($offset);
-        } elseif (trim($rest) !== '') {
-            if ($this->injected !== null) {
-                return true;
+        } elseif ($this->injected !== null) {
+            if ($this->prefix->depth > 0) {
+                $this->bodies[$this->body][2][] = strlen($line) - strlen($rest);
             }
+        } elseif (trim($rest) !== '') {
             $this->matches[] = [rtrim($rest, "\r"), $offset + strlen($line) - strlen($rest)];
         }
 
@@ -116,26 +123,24 @@ final class FenceTracker
         }
     }
 
-    public function open(string $line, ?FencePrefix $linePrefix, ?ItemColumn $owner): void
+    public function open(string $line, ?FencePrefix $linePrefix, ?ItemColumn $owner, bool $description = false): void
     {
-        $prefixPattern = $linePrefix === null ? LineShape::CONTAINER_PREFIX . '(?:: )?' : '';
-        $comment = $this->trackContainers ? '/^(' . $prefixPattern . '[ \t]*)(%{3,})/' : '/^([ \t]*)(%{3,})[ \t]*\r?$/';
+        $comment = $description ? self::DESCRIPTION_COMMENT : self::COMMENT;
         $body = $linePrefix === null ? $line : $linePrefix->body($line);
-        if ($body !== null && preg_match($comment, $body, $match)) {
+        if ($body !== null && str_contains($body, '%%%') && preg_match($linePrefix === null ? $comment : '/^([ \t]*)(%{3,})/', $body, $match)) {
             $this->comment = $match[2];
             $this->prefix = $linePrefix ?? new FencePrefix($match[1], $owner);
             $this->indent = $this->prefix->indent;
 
             return;
         }
-        if ($linePrefix !== null || !preg_match('/^(' . LineShape::CONTAINER_PREFIX . '[ \t]*)(`{3,})([^`\n]*)$/', $line, $match)) {
+        if ($linePrefix !== null || !str_contains($line, '```') || !preg_match(self::CODE, $line, $match)) {
             return;
         }
         [, $prefix, $this->fence, $info] = $match;
         $this->prefix = new FencePrefix($prefix, $owner);
-        $tail = (string)LineShape::insideQuotes($prefix, $this->prefix->depth);
-        $this->indent = $this->trackContainers ? $this->prefix->indent : strlen($tail);
-        $this->injected = trim($prefix) === '' && preg_match(self::INJECTED, $info, $language) === 1 ? $language[1] : null;
+        $this->indent = $this->prefix->indent;
+        $this->injected = preg_match(self::INJECTED, $info, $language) === 1 ? $language[1] : null;
         $this->body = null;
     }
 }

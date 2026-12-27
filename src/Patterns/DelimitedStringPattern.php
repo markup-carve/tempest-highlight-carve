@@ -12,10 +12,34 @@ use Tempest\Highlight\Tokens\TokenTypeEnum;
 #[PatternTest(input: 'a,"b,c"', output: '"b,c"')]
 final readonly class DelimitedStringPattern implements Pattern
 {
-    use IsPattern;
+    use IsPattern {
+        match as private matchWhole;
+    }
 
-    public function __construct(private string $separator = ',')
+    public function __construct(private string $separator = ',', private bool $splitRows = false)
     {
+    }
+
+    /**
+     * @return array{match?: array<int, array{string, int}>}
+     */
+    public function match(string $content): array
+    {
+        $matches = $this->matchWhole($content);
+        if (!$this->splitRows) {
+            return $matches;
+        }
+        $rows = [];
+        foreach ($matches['match'] ?? [] as [$value, $offset]) {
+            foreach (explode("\n", $value) as $row) {
+                if ($row !== '') {
+                    $rows[] = [$row, $offset];
+                }
+                $offset += strlen($row) + 1;
+            }
+        }
+
+        return ['match' => $rows];
     }
 
     public function getPattern(): string

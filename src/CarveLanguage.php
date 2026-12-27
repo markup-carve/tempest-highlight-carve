@@ -31,6 +31,7 @@ use MarkupCarve\TempestHighlight\Patterns\CarveHeadingPattern;
 use MarkupCarve\TempestHighlight\Patterns\CarveHighlightPattern;
 use MarkupCarve\TempestHighlight\Patterns\CarveImagePattern;
 use MarkupCarve\TempestHighlight\Patterns\CarveIncludePattern;
+use MarkupCarve\TempestHighlight\Patterns\CarveInjectionPattern;
 use MarkupCarve\TempestHighlight\Patterns\CarveInlineCodePattern;
 use MarkupCarve\TempestHighlight\Patterns\CarveInlineDirectivePattern;
 use MarkupCarve\TempestHighlight\Patterns\CarveItalicPattern;
@@ -55,7 +56,6 @@ use MarkupCarve\TempestHighlight\Patterns\CarveThematicBreakPattern;
 use MarkupCarve\TempestHighlight\Patterns\CarveUnderlinePattern;
 use MarkupCarve\TempestHighlight\Patterns\CarveUnorderedListMarkerPattern;
 use Tempest\Highlight\Languages\Base\BaseLanguage;
-use Tempest\Highlight\Languages\Base\Patterns\InjectionTokenPattern;
 use Tempest\Highlight\Tokens\TokenTypeEnum as T;
 
 class CarveLanguage extends BaseLanguage
@@ -89,7 +89,7 @@ class CarveLanguage extends BaseLanguage
         $patterns = [];
         foreach (
             [
-                new InjectionTokenPattern(),
+                new CarveInjectionPattern(),
                 new CarveCodeBodyPattern(),
                 new CarveFrontmatterDelimiterPattern(),
                 new CarveCommentFencePattern(),
