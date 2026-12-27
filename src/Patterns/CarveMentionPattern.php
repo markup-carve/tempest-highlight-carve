@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace MarkupCarve\TempestHighlight\Patterns;
 
 use MarkupCarve\TempestHighlight\LineBlockPattern;
-use MarkupCarve\TempestHighlight\LineShape;
 use Tempest\Highlight\Pattern;
 use Tempest\Highlight\PatternTest;
 use Tempest\Highlight\Tokens\TokenTypeEnum;
@@ -41,7 +40,7 @@ final readonly class CarveMentionPattern implements Pattern
 
     public function getPattern(): string
     {
-        return '/(?:' . LineShape::INCLUDE . '|\\{\\{\\s[^}\\n]*\\}\\})(*SKIP)(*F)|(?<![\\w\\/:<])(?<match>[@#](?=(?:[\\w-]+\\.(?=[\\w-]))*[\\w-]*[a-zA-Z])[\\w-]+(?:\\.[\\w-]+)*)/';
+        return '/\\{\\{\\s(?: *+"(?:[^"\\\\\\n]|\\\\[^\\n])*+")?[^}\\n]*\\}\\}(*SKIP)(*F)|(?<![\\w\\/:<])(?<match>[@#](?=(?:[\\w-]+\\.(?=[\\w-]))*[\\w-]*[a-zA-Z])[\\w-]+(?:\\.[\\w-]+)*)/';
     }
 
     public function getTokenType(): TokenTypeEnum
