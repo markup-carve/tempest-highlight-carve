@@ -4,6 +4,18 @@ All notable changes to this package are documented here.
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-27
+
+Task boxes, front matter and CSV fences get the colors a reader expects.
+
+### Fixes
+
+- Task boxes such as `[x]` use `hl-value` instead of the heading color, so a theme with red headings no longer makes a finished task look like an error. `[/]` and `[!]` are colored too, and `- [x](/path)` stays a link (#55).
+- The closing `---` of front matter and typed metadata blocks is colored like the opening one (#54).
+- CSV and TSV fences color their fields when the opener has a space, title, label or attributes, as in ```` ```csv "a.csv" ````. CSV examples inside comments or longer fences stay uncolored, and a fence ends with its list item (#56).
+
+**Full Changelog**: https://github.com/markup-carve/tempest-highlight-carve/compare/0.2.2...0.2.3
+
 ## [0.2.2] - 2026-12-19
 
 Fence and div openers color the attribute block they end with (Carve 0.2.3), and container-held fences, line blocks and lazy lines follow the 0.2.3 engines.
