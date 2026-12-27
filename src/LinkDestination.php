@@ -12,6 +12,8 @@ final class LinkDestination
 {
     private const string TITLE = '/\G (?:"(?:[^"\\\\\n]++|\\\\.)*+"|\'(?:[^\'\\\\\n]++|\\\\.)*+\') *\)/';
 
+    private const string ESCAPABLE = '!"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~';
+
     /**
      * The offset behind each destination, by the offset of its opening parenthesis.
      *
@@ -32,15 +34,17 @@ final class LinkDestination
     {
         $destinations = new self($content);
         $matches = [];
-        preg_match_all($pattern, $content, $found, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
-        foreach ($found as $match) {
+        $at = 0;
+        while (preg_match($pattern, $content, $match, PREG_OFFSET_CAPTURE, $at) === 1) {
             [$value, $start] = $match['match'];
+            $at = $start + strlen($value);
             if (isset($match['open'])) {
                 $end = $destinations->end($match['open'][1]);
                 if ($end === null) {
                     continue;
                 }
                 $value = substr($content, $start, $end - $start);
+                $at = $end;
             }
             $matches[] = [$value, $start];
         }
@@ -69,7 +73,7 @@ final class LinkDestination
         while (($at += strcspn($this->text, "()\\ \t\r\n", $at)) < $length) {
             $char = $this->text[$at];
             if ($char === '\\') {
-                $at++;
+                $at += strspn($this->text, self::ESCAPABLE, $at + 1, 1);
             } elseif ($char === '(') {
                 $stack[] = $at;
             } elseif ($char === ')') {

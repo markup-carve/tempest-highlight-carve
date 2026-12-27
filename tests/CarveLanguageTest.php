@@ -134,6 +134,8 @@ final class CarveLanguageTest extends TestCase
         yield 'row behind a quoted footnote label in a quote' => ["> [^\"a\"]: | a |\n", 'hl-property">|', false];
         yield 'footnote text in a single-quoted attribute' => ["-{title='a [^n]: b'} | a |\n", 'hl-property">|', true];
         yield 'footnote text in an attribute' => ["-{title=\"a [^n]: b\"} > | a |\n  > + b |\n", 'b <span class="hl-property">|</span>', true];
+        yield 'code over a lazy line that looks like a comment' => ["a `b\n> %% note\nc` end\n", 'hl-comment', false];
+        yield 'heading text behind raw content' => ["# ABC `hello`{=foo1} tail\n", 'hl-keyword"> tail</span>', true];
         yield 'pipe in text' => ["A | B\n", 'hl-property', false];
         yield 'C2-B-166 unclosed row' => ["| not a row\n", 'hl-property', false];
         yield 'continued row keeps its pipes' => ["| a |\n+ b |\n", 'b <span class="hl-property">|</span>', true];

@@ -57,7 +57,7 @@ final class InlineText
      */
     public function __construct(private readonly string $source, array $regions, private readonly array $quotes)
     {
-        $this->modifier = !mb_check_encoding($source, 'ASCII') && mb_check_encoding($source, 'UTF-8') ? 'u' : '';
+        $this->modifier = preg_match('/[\x80-\xFF]/', $source) === 1 && preg_match('//u', $source) === 1 ? 'u' : '';
         foreach ($regions as $start => ['end' => $end, 'verse' => $verse, 'rows' => $separators]) {
             foreach ($separators as $separator) {
                 $this->read($start, $separator, $verse);
@@ -157,7 +157,10 @@ final class InlineText
 
     private function code(int $start, int $end, int $sigil): void
     {
-        foreach (explode("\n", substr($this->source, $start, $end - $start)) as $row => $line) {
+        $lines = explode("\n", substr($this->source, $start, $end - $start));
+        // The value token of raw content holds its format too.
+        $format = count($lines) === 1 && preg_match('/\G\{=[A-Za-z][A-Za-z0-9_-]*+\}/', $this->source, $raw, 0, $end) === 1 ? strlen($raw[0]) : 0;
+        foreach ($lines as $row => $line) {
             $cut = 0;
             if ($row > 0) {
                 $cut = $this->quotes[$start] ?? 0;
@@ -166,7 +169,7 @@ final class InlineText
             $code = rtrim(substr($line, $cut), "\r");
             if ($code !== '') {
                 $this->codes[] = [$code, $start + $cut];
-                $this->breaks[] = [$start + $cut - ($row === 0 ? $sigil : 0), $start + $cut + strlen($code)];
+                $this->breaks[] = [$start + $cut - ($row === 0 ? $sigil : 0), $start + $cut + strlen($code) + $format];
                 $this->mask($start + $cut, strlen($code));
             }
             $start += strlen($line) + 1;

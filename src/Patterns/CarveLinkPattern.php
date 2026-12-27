@@ -17,6 +17,8 @@ use Tempest\Highlight\Tokens\TokenTypeEnum;
 #[PatternTest(input: '[docs](https://example.org/a_(b))', output: '[docs](https://example.org/a_(b))')]
 #[PatternTest(input: '[text](url "a) b") c', output: '[text](url "a) b")')]
 #[PatternTest(input: '[bad](a b)', output: null)]
+#[PatternTest(input: '[bad](a\ b)', output: null)]
+#[PatternTest(input: '[x](abc[def) [foo](bar)', output: ['[x](abc[def)', '[foo](bar)'])]
 #[PatternTest(input: '[bad](a(b)', output: null)]
 #[PatternTest(input: '[Page Name][]', output: '[Page Name][]')]
 final readonly class CarveLinkPattern implements Pattern
