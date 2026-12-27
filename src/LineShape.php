@@ -366,9 +366,10 @@ final class LineShape
     private function readLine(string $line, int $row, int $offset): void
     {
         if ($this->payload || $this->fences->consume($line, $offset, $this->lineBlock['width'] ?? 0)) {
-            $this->lines[$offset] = ['lazy' => false, 'lineBlock' => false, 'inDiv' => $this->divs > 0, 'belowId' => false, 'meta' => false, 'opaque' => true, 'continues' => false];
+            $closesMetadata = $this->payload && preg_match('/^---[ \t]*\r?$/', $line) === 1;
+            $this->lines[$offset] = ['lazy' => false, 'lineBlock' => false, 'inDiv' => $this->divs > 0, 'belowId' => false, 'meta' => $closesMetadata, 'opaque' => true, 'continues' => false];
             $this->blankAbove = !$this->payload && trim($line) === '';
-            $this->payload = $this->payload && preg_match('/^---[ \t]*\r?$/', $line) !== 1;
+            $this->payload = $this->payload && !$closesMetadata;
 
             return;
         }
