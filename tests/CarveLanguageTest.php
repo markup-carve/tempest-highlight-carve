@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MarkupCarve\TempestHighlight\Test;
 
 use MarkupCarve\TempestHighlight\CarveLanguage;
+use MarkupCarve\TempestHighlight\Patterns\CarveIncludePattern;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Tempest\Highlight\Highlighter;
@@ -242,6 +243,8 @@ final class CarveLanguageTest extends TestCase
         yield 'C2-B-234 column-0 line ends the label' => ["# A\nb\n", 'hl-keyword">b', false];
         yield 'C2-B-234 fence line ends the label' => ["# A\n  ```\n", 'hl-keyword">```', false];
         yield 'C2-N-002 include line' => ["{{ a.crv }}\n", 'hl-type">{{ a.crv }}', true];
+        yield 'C2-B-204 heading below a quoted include path' => ["{{ \"a}}b.crv\" }}\n# After\n", '<span class="hl-keyword"># After</span>', true];
+        yield 'C2-B-201 tab-padded braces open a paragraph' => ["{{\ta.crv }}\n# After\n", 'hl-keyword', false];
         yield 'C2-B-254 code opener attributes' => ["```php {.x}\ncode\n```\n", 'hl-comment">```php</span> <span class="hl-attribute">{.x}</span>', true];
         yield 'C2-B-254 empty code opener attributes' => ["```{.x}\ncode\n```\n", 'hl-comment">```</span><span class="hl-attribute">{.x}</span>', true];
         yield 'C2-B-254 titled code opener attributes' => ["```php \"T\" {#a}\ncode\n```\n", 'hl-comment">```php &quot;T&quot;</span> <span class="hl-attribute">{', true];
@@ -382,6 +385,23 @@ final class CarveLanguageTest extends TestCase
         $html = $highlighter->parse(str_repeat("::a[x]\n", 20000), 'carve');
 
         self::assertSame(20000, substr_count($html, 'hl-keyword">::a[</span>'));
+    }
+
+    public function testManySnippetUsesTakeLinearTime(): void
+    {
+        $pattern = new CarveIncludePattern();
+        $times = [];
+        foreach ([4000, 16000] as $count) {
+            $source = str_repeat("See {{ \$x }}\n", $count);
+            $times[$count] = PHP_INT_MAX;
+            for ($run = 0; $run < 3; $run++) {
+                $start = hrtime(true);
+                self::assertCount($count, $pattern->match($source)['match']);
+                $times[$count] = min($times[$count], hrtime(true) - $start);
+            }
+        }
+
+        self::assertLessThan(10 * $times[4000], $times[16000]);
     }
 
     public function testLongOpenerValuesKeepTheirAttributes(): void
