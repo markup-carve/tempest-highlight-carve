@@ -9,7 +9,7 @@ final class FenceTracker
     /**
      * Info strings whose body `DelimitedFenceInjection` highlights instead.
      */
-    private const string INJECTED = '/^(?:csv|tsv)[ \t]*\r?$/';
+    private const string INJECTED = '/^ ?(csv|tsv)(?:[ \t"\[{][^\n]*)?\r?$/';
 
     /**
      * @var list<array{string, int}>
@@ -32,7 +32,16 @@ final class FenceTracker
 
     private int $indent = 0;
 
-    private bool $injected = false;
+    /**
+     * Injected bodies by start offset: the language, and the end offset once a closer or the container ended them.
+     *
+     * @var array<int, array{string, int|null}>
+     */
+    public private(set) array $bodies = [];
+
+    private ?string $injected = null;
+
+    private ?int $body = null;
 
     private ?string $comment = null;
 
@@ -79,19 +88,32 @@ final class FenceTracker
         if ($rest === null || !$this->owns($rest)) {
             // The quote or item ended. Reconsider this line outside the fence.
             $this->fence = null;
+            $this->endBody($offset);
 
             return false;
         }
-        if (($this->trackContainers || $column === $this->indent) && LineShape::bareRun($rest, '`', strlen((string)$this->fence))) {
+        if ($this->injected !== null && $this->body === null) {
+            $this->body = $offset;
+            $this->bodies[$offset] = [$this->injected, null];
+        }
+        if (($this->trackContainers || $this->injected !== null || $column === $this->indent) && LineShape::bareRun($rest, '`', strlen((string)$this->fence))) {
             $this->fence = null;
+            $this->endBody($offset);
         } elseif (trim($rest) !== '') {
-            if ($this->injected) {
+            if ($this->injected !== null) {
                 return true;
             }
             $this->matches[] = [rtrim($rest, "\r"), $offset + strlen($line) - strlen($rest)];
         }
 
         return true;
+    }
+
+    private function endBody(int $offset): void
+    {
+        if ($this->body !== null && isset($this->bodies[$this->body])) {
+            $this->bodies[$this->body][1] = max($this->body, $offset - 1);
+        }
     }
 
     public function open(string $line, ?FencePrefix $linePrefix, ?ItemColumn $owner): void
@@ -113,6 +135,7 @@ final class FenceTracker
         $this->prefix = new FencePrefix($prefix, $owner);
         $tail = (string)LineShape::insideQuotes($prefix, $this->prefix->depth);
         $this->indent = $this->trackContainers ? $this->prefix->indent : strlen($tail);
-        $this->injected = trim($prefix) === '' && preg_match(self::INJECTED, $info) === 1;
+        $this->injected = trim($prefix) === '' && preg_match(self::INJECTED, $info, $language) === 1 ? $language[1] : null;
+        $this->body = null;
     }
 }

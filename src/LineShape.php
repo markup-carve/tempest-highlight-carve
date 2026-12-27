@@ -334,6 +334,25 @@ final class LineShape
     }
 
     /**
+     * Bodies of top-level and item-held CSV and TSV fences, as language, offset and length. The scan always tracks
+     * containers: the flat convention of the shared one ends an indented fence at a dedented row.
+     *
+     * @return list<array{string, int, int}>
+     */
+    public static function injectedBodies(string $content): array
+    {
+        $bodies = [];
+        foreach ((new self($content, true))->fences->bodies as $start => [$language, $end]) {
+            $end ??= strlen($content);
+            if ($end > $start) {
+                $bodies[] = [$language, $start, $end - $start];
+            }
+        }
+
+        return $bodies;
+    }
+
+    /**
      * Heading and continuation text keyed by its byte offset, excluding container markers.
      *
      * @return array<int, string>
@@ -352,9 +371,9 @@ final class LineShape
         return self::$cache;
     }
 
-    private function __construct(private readonly string $content)
+    private function __construct(private readonly string $content, bool $trackContainers = false)
     {
-        $this->fences = new FenceTracker(preg_match('/::: +\|/', $content) === 1);
+        $this->fences = new FenceTracker($trackContainers || preg_match('/::: +\|/', $content) === 1);
         $this->text = new LineBlockText($content);
         $offset = 0;
         foreach (explode("\n", $content) as $row => $line) {
