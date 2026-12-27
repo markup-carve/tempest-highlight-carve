@@ -95,7 +95,7 @@ final readonly class CarveDefinitionBodyPattern implements Pattern
             }
             if ($line[0] === ' ' || $line[0] === "\t") {
                 $fence = $fence || TableRow::separators($line) !== null || preg_match('/^[ \t]+' . LineShape::COLON_FENCE . '/', $line) === 1;
-                $text = true;
+                $text = $text || preg_match('/^[ \t]+%%(?!%|[ \t]*#(?:end)?region\b)/', $line) !== 1;
 
                 continue;
             }
