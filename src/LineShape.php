@@ -640,13 +640,13 @@ final class LineShape
             return;
         }
         $bom = $row === 0 && str_starts_with($line, "\xEF\xBB\xBF") ? 3 : 0;
-        $this->readBlock(substr($line, $bom), $offset, $inside, $bom);
+        $this->readBlock(substr($line, $bom), $offset, $inside, $bom, $rowAbove);
         if (!$inside && !$this->lines[$offset]['continues'] && str_contains($line, '|')) {
             $this->trackRow($line, $offset, $rowAbove, $bom);
         }
     }
 
-    private function readBlock(string $line, int $offset, bool $inside, int $bom): void
+    private function readBlock(string $line, int $offset, bool $inside, int $bom, bool $rowAbove): void
     {
         preg_match('/^(?:[ \t]*>(?: |(?=\r?$)))*/', $line, $prefix);
         $markers = $prefix[0] ?? '';
@@ -686,7 +686,7 @@ final class LineShape
             }
             $this->trackDiv($line, $body, $owner);
             $this->separators = TableRow::separators($body);
-            $row = $this->separators !== null;
+            $row = $this->separators !== null || ($rowAbove && preg_match('/^([ \t]*)\+(.*)$/s', $body, $plus) === 1 && TableRow::separators($plus[1] . '|' . $plus[2]) !== null);
             $this->trackParagraph($body, $depth, $item, $row);
             $this->open = $this->open && !$this->fences->isOpen();
             $this->trackLabel($line, $body, $depth, $this->lines[$offset]['lazy'], $row, $text);

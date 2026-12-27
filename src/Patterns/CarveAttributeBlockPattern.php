@@ -39,14 +39,14 @@ final readonly class CarveAttributeBlockPattern implements Pattern
 
     private const string RUN = '/(?:' . LineShape::ATTRIBUTE_BLOCK . ')++/';
 
-    private const string LINE = '/^(?:\xEF\xBB\xBF)?' . LineShape::CONTAINER_PREFIX . '(?:: +)?[ \t]*(?:' . LineShape::ATTRIBUTE_BLOCK . ')+[ \t]*\r?$/';
+    private const string LINE = '/^(?:\xEF\xBB\xBF)?' . LineShape::CONTAINER_PREFIX . '[ \t]*(?:' . LineShape::ATTRIBUTE_BLOCK . ')+[ \t]*\r?$/';
 
     private const string PREFIX = '/^' . LineShape::CONTAINER_PREFIX . '/';
 
     /**
-     * What a formed host or a table cell marker ends with.
+     * What a formed host ends with.
      */
-    private const string HOST = '/(?<!\\\\)(?:[*\/`>\]):|]|(?<=\|)=|(?<![}%])\})$/';
+    private const string HOST = '/(?<!\\\\)(?:[*\/`>\])]|(?<![}%])\})$|:[a-zA-Z0-9+_-]+:$/';
 
     public function getPattern(): string
     {
@@ -67,7 +67,7 @@ final readonly class CarveAttributeBlockPattern implements Pattern
                 $row = isset($rows[$offset]);
                 $block = !$row && !$states[$offset]['lazy'] && !$states[$offset]['lineBlock'] && preg_match(self::LINE, $line) === 1;
                 foreach ($runs[0] as [$run, $at]) {
-                    if (!$block && !self::attached($line, $at, $states[$offset]['continues']) && !($row && $offset + $at > end($rows[$offset]))) {
+                    if (!$block && !self::attached($line, $at, $states[$offset]['continues']) && !($row && ($offset + $at > end($rows[$offset]) || preg_match('/\|=?$/', substr($line, max(0, $at - 2), min(2, $at))) === 1))) {
                         continue;
                     }
                     if (!str_contains($run, '}{')) {
@@ -92,7 +92,7 @@ final readonly class CarveAttributeBlockPattern implements Pattern
         if ($at === 0) {
             return false;
         }
-        if (preg_match(self::HOST, substr($line, max(0, $at - 2), min(2, $at))) === 1) {
+        if (preg_match(self::HOST, substr($line, max(0, $at - 64), min(64, $at))) === 1) {
             return true;
         }
 
