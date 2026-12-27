@@ -81,6 +81,7 @@ final class CarveLanguageTest extends TestCase
         yield 'C2-B-236 consecutive snippet definitions' => ['{$a}: x' . "\n" . '{$b}: y' . "\n", 'hl-type">{$b}:</span>', true];
         yield 'C2-B-119 glued div name' => [":::note\nbody\n:::\n", 'hl-comment">:::note', true];
         yield 'C2-B-119 glued label is text' => [":::[x]\n", 'hl-comment', false];
+        yield 'task state is a value, not a heading keyword' => ["- [x] done\n", '<span class="hl-value">[x]</span>', true];
         yield 'frontmatter closer' => ["---\ntitle: x\n---\n\nText\n", "title: x\n<span class=\"hl-comment\">---</span>", true];
         yield 'typed metadata closer' => ["Text\n\n---toml\na = 1\n---\n", "a = 1\n<span class=\"hl-comment\">---</span>", true];
         yield 'C2-B-232 typed metadata after line 1' => ["Text\n\n---toml\na = 1\n---\n", 'hl-comment">---toml', true];
