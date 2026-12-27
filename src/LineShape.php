@@ -324,6 +324,16 @@ final class LineShape
     private int $itemDepth = 0;
 
     /**
+     * Whether that item is a footnote definition, which has no sibling items.
+     */
+    private bool $footnote = false;
+
+    /**
+     * Whether that item stands in a footnote definition or is one.
+     */
+    private bool $inFootnote = false;
+
+    /**
      * The width of the marker of an open heading, term or caption, or null: indented lines below continue its text.
      */
     private ?string $labelPrefix = null;
@@ -802,15 +812,16 @@ final class LineShape
     }
 
     /**
-     * An entry of the open description list (C2-B-016) and a caption of the image, math line or quote above (C2-B-017,
-     * C2-B-018) end the paragraph.
+     * An entry of the open description list (C2-B-016), a caption of the image, math line or quote above (C2-B-017,
+     * C2-B-018) and a definition below a footnote end the paragraph.
      */
     private function endsParagraph(string $body, int $depth): bool
     {
         $first = self::firstChar($body);
 
         return ($first === ':' && $depth === $this->quotes && $this->descriptionColumn === strspn($body, " \t") && preg_match('/^[ \t]*::? +\S/', $body) === 1)
-            || ($first === '^' && (($this->captionable && $depth <= $this->quotesAbove) || $depth < $this->quotes) && preg_match('/^[ \t]*\^ +\S/', $body) === 1);
+            || ($first === '^' && (($this->captionable && $depth <= $this->quotesAbove) || $depth < $this->quotes) && preg_match('/^[ \t]*\^ +\S/', $body) === 1)
+            || ($depth === 0 && $this->inFootnote && $this->itemColumn !== null && preg_match('/^\*?\[[^\]\n]+\]: /', $body) === 1);
     }
 
     /**
@@ -973,8 +984,13 @@ final class LineShape
             return false;
         }
 
+        $column = strspn($body, " \t");
+        if (str_starts_with(substr($body, $column), '[^')) {
+            return $column === 0 && $this->inFootnote;
+        }
+
         // C2-B-015 permits siblings of every value but only value one for a nested ordered list.
-        return strspn($body, " \t") <= $this->itemColumn || $nested;
+        return $column <= $this->itemColumn ? !$this->footnote : $nested;
     }
 
     private function outsideQuotedItem(string $line, int $depth): bool
@@ -1065,10 +1081,13 @@ final class LineShape
 
     private function definitionIsText(string $body, int $depth): bool
     {
-        $this->definitionText = (str_contains($body, ']: ') || str_contains($body, '}: '))
+        $text = (str_contains($body, ']: ') || str_contains($body, '}: '))
             && ($depth > 0 || $this->divs > 0 || strspn($body, " \t") > 0)
-            && preg_match('/^[ \t]*(?:\[[^\]]+\]|\{\$[^}]+\}): /', $body) === 1;
-        if ($this->definitionText || ($this->abbreviation && preg_match('/^[ \t]+\S/', $body))) {
+            && preg_match('/^[ \t]*(?:\*?\[[^\]]+\]|\{\$[^}]+\}): /', $body) === 1;
+        // In an item, the next marker still opens an item below it.
+        $inItem = $this->itemColumn !== null && ($this->open || ($depth === $this->itemDepth && strspn($body, " \t") > $this->itemColumn));
+        $this->definitionText = $text && !$inItem;
+        if ($text || ($this->abbreviation && preg_match('/^[ \t]+\S/', $body))) {
             $this->open = true;
             $this->quotes = $depth;
 
@@ -1088,9 +1107,14 @@ final class LineShape
             $this->itemColumns[] = new ItemColumn($depth, FencePrefix::indentation($body));
         }
         if ($item && (!str_starts_with($text, ':::') || $this->lineBlock !== null)) {
-            $this->itemColumn = strspn($body, " \t");
+            $column = strspn($body, " \t");
+            $prefix = substr($body, 0, strlen($body) - strlen($text));
+            $label = $depth === 0 && str_starts_with($prefix, '[^');
+            $this->inFootnote = $label || ($column > 0 && $this->itemColumn !== null && $this->inFootnote);
+            $this->footnote = $label && preg_match('/^[^\]]++\]: +(?:> *)*$/', $prefix) === 1;
+            $this->itemColumn = $column;
             $this->itemDepth = $depth;
-            $this->quotes += substr_count(self::blank(substr($body, 0, strlen($body) - strlen($text))), '>');
+            $this->quotes += substr_count(self::blank($prefix), '>');
         } elseif ($depth < $this->itemDepth || ($depth === $this->itemDepth && strspn($body, " \t") <= $this->itemColumn)) {
             $this->itemColumn = null;
         }
