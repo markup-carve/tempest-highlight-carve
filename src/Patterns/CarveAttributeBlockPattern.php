@@ -41,6 +41,8 @@ final readonly class CarveAttributeBlockPattern implements Pattern
 
     private const string LINE = '/^(?:\xEF\xBB\xBF)?' . LineShape::CONTAINER_PREFIX . '[ \t]*(?:' . LineShape::ATTRIBUTE_BLOCK . ')+[ \t]*\r?$/';
 
+    private const string BODY_LINE = '/^: +(?:' . LineShape::ATTRIBUTE_BLOCK . ')+[ \t]*\r?$/';
+
     private const string PREFIX = '/^' . LineShape::CONTAINER_PREFIX . '/';
 
     /**
@@ -60,14 +62,15 @@ final readonly class CarveAttributeBlockPattern implements Pattern
     {
         $states = LineShape::states($content);
         $rows = LineShape::tableRows($content);
+        $bodies = null;
         $matches = [];
         $offset = 0;
         foreach (explode("\n", LineShape::text($content)->view(true)) as $line) {
             if (str_contains($line, '{') && !$states[$offset]['opaque'] && preg_match_all(self::RUN, $line, $runs, PREG_OFFSET_CAPTURE)) {
                 $row = isset($rows[$offset]);
-                $block = !$row && !$states[$offset]['lazy'] && !$states[$offset]['lineBlock'] && preg_match(self::LINE, $line) === 1;
+                $block = !$row && !$states[$offset]['lazy'] && !$states[$offset]['lineBlock'] && (preg_match(self::LINE, $line) === 1 || (preg_match(self::BODY_LINE, $line) === 1 && isset(($bodies ??= array_flip(array_column((new CarveDefinitionBodyPattern())->match($content)['match'] ?? [], 1)))[$offset])));
                 foreach ($runs[0] as [$run, $at]) {
-                    if (!$block && !self::attached($line, $at, $states[$offset]['continues']) && !($row && ($offset + $at > end($rows[$offset]) || preg_match('/\|=?$/', substr($line, max(0, $at - 2), min(2, $at))) === 1))) {
+                    if (!$block && !self::attached($line, $at, $states[$offset]['continues']) && !($row && ($offset + $at > end($rows[$offset]) || in_array($offset + $at - ($line[max(0, $at - 1)] === '=' ? 2 : 1), $rows[$offset], true)))) {
                         continue;
                     }
                     if (!str_contains($run, '}{')) {
@@ -92,7 +95,7 @@ final readonly class CarveAttributeBlockPattern implements Pattern
         if ($at === 0) {
             return false;
         }
-        if (preg_match(self::HOST, substr($line, max(0, $at - 64), min(64, $at))) === 1) {
+        if (preg_match(self::HOST, substr($line, max(0, $at - 256), min(256, $at))) === 1) {
             return true;
         }
 

@@ -686,7 +686,7 @@ final class LineShape
             }
             $this->trackDiv($line, $body, $owner);
             $this->separators = TableRow::separators($body);
-            $row = $this->separators !== null || ($rowAbove && preg_match('/^([ \t]*)\+(.*)$/s', $body, $plus) === 1 && TableRow::separators($plus[1] . '|' . $plus[2]) !== null);
+            $row = $this->separators !== null || ($rowAbove && $depth === $this->quotesAbove && preg_match('/^([ \t]*)\+(.*)$/s', $body, $plus) === 1 && TableRow::separators($plus[1] . '|' . $plus[2]) !== null);
             $this->trackParagraph($body, $depth, $item, $row);
             $this->open = $this->open && !$this->fences->isOpen();
             $this->trackLabel($line, $body, $depth, $this->lines[$offset]['lazy'], $row, $text);
@@ -882,6 +882,10 @@ final class LineShape
 
     private function interruptsItem(string $body, int $depth): bool
     {
+        $nested = preg_match('/^[ \t]*(?:[-*.]|(?:0*1|[aAiI])[.)])(?:' . self::ATTRIBUTE_BLOCK . ')*+ /', $body) === 1;
+        if ($this->description !== null && $depth === $this->description->depth && FencePrefix::indentation($body) > $this->description->column && $nested) {
+            return true;
+        }
         if ($this->itemColumn === null) {
             // The item may hold a block only, which the paragraph stands in. A footnote marker is text there.
             $owner = end($this->itemColumns);
@@ -893,8 +897,7 @@ final class LineShape
         }
 
         // C2-B-015 permits siblings of every value but only value one for a nested ordered list.
-        return strspn($body, " \t") <= $this->itemColumn
-            || preg_match('/^[ \t]*(?:[-*.]|(?:0*1|[aAiI])[.)])(?:' . self::ATTRIBUTE_BLOCK . ')*+ /', $body) === 1;
+        return strspn($body, " \t") <= $this->itemColumn || $nested;
     }
 
     private function outsideQuotedItem(string $line, int $depth): bool
