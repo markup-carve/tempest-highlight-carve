@@ -773,14 +773,13 @@ final class LineShape
             $row = substr_replace($row, '|', strlen($plus[0]) - 1, 1);
         }
         $separators = $line[$bom] === '|' ? $this->separators : TableRow::separators($row);
-        if ($separators === null) {
+        // A footnote definition opens only at the start of a line.
+        if ($separators === null || preg_match('/\S[ \t]+\[\^[^\]\n]+\]:[ \t]/', substr($line, 0, $start)) === 1) {
             return;
         }
         $this->rowAbove = true;
         if (!$rowAbove) {
-            // A footnote definition opens only at the start of a line.
-            $prefix = (string)preg_replace('/\S[ \t]*\K\[\^.*$/s', '', substr($line, 0, $start));
-            $this->rowPrefix = new FencePrefix($prefix, end($this->itemColumns) ?: null);
+            $this->rowPrefix = new FencePrefix(substr($line, 0, $start), end($this->itemColumns) ?: null);
         }
         foreach ($separators as $at) {
             if ($line[$start + $at] === '|') {
