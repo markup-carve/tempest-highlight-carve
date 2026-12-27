@@ -4,19 +4,19 @@ declare(strict_types=1);
 
 namespace MarkupCarve\TempestHighlight\Patterns;
 
+use MarkupCarve\TempestHighlight\LineShape;
 use Tempest\Highlight\IsPattern;
 use Tempest\Highlight\Pattern;
 use Tempest\Highlight\PatternTest;
 use Tempest\Highlight\Tokens\TokenTypeEnum;
 
 /**
- * Table cell separator, with a data cell's alignment: braced (`|{>}`,
- * carve#5091) or the deprecated glued 0.1.13 run (`|>`).
+ * Cell separator of a table row, with a data cell's braced alignment (`|{>}`).
  */
 #[PatternTest(input: '| Cell |', output: '|')]
-#[PatternTest(input: '|> 30 |', output: '|>')]
-#[PatternTest(input: '|~v x |', output: '|~v')]
-#[PatternTest(input: '|?^ x |', output: '|?^')]
+#[PatternTest(input: '|> 30 |', output: '|')]
+#[PatternTest(input: 'A | B', output: null)]
+#[PatternTest(input: '| not a row', output: null)]
 #[PatternTest(input: '|>x |', output: '|')]
 #[PatternTest(input: '|{>} 30 |', output: '|{>}')]
 #[PatternTest(input: '|{~v .x} a |', output: '|{~v .x}')]
@@ -27,7 +27,26 @@ final readonly class CarveTableCellPattern implements Pattern
 
     public function getPattern(): string
     {
-        return '(?<match>\\|\\{(?:[<>~][\\^~v]?|\\?[\\^~v])(?: [^}\\n]*)?\\}(?= )|\\|(?:[<>~][\\^~v]?|\\?[\\^~v])(?= )|\\|)';
+        return '/\G(?<match>\|(?:\{(?:[<>~][\^~v]?|\?[\^~v])(?: [^}\n]*)?\}(?= ))?)/';
+    }
+
+    /**
+     * @return array{match: list<array{string, int}>}
+     */
+    public function match(string $content): array
+    {
+        $matches = [];
+        foreach (LineShape::tableRows($content) as $separators) {
+            foreach ($separators as $at) {
+                $marker = '|';
+                if (($content[$at + 1] ?? '') === '{' && preg_match($this->getPattern(), $content, $match, 0, $at) === 1) {
+                    $marker = $match['match'];
+                }
+                $matches[] = [$marker, $at];
+            }
+        }
+
+        return ['match' => $matches];
     }
 
     public function getTokenType(): TokenTypeEnum

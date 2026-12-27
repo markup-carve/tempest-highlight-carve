@@ -52,14 +52,61 @@ final class LineShape
     private const LOWERCASE_NUMBER = '(?:(?=[ivxlcdm]{2,9}[.)])m{0,3}(?:cm|cd|d?c{0,3})(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3})|[a-z])';
 
     /**
-     * One item marker with its glued attributes and the spaces and task box behind it. An uppercase letter or number
-     * with a dot needs two spaces (C2-B-040), a dot takes no second dot (C2-B-043), and a task box stands directly
-     * after the needed spaces (C2-B-046).
+     * A numbered marker (C2-B-034, C2-B-036), but not an uppercase letter or number with a dot.
      *
      * @var string
      */
-    public const ITEM_OPENER = '(?:(?:(?:[-*]|\d{1,9}[.)]|\.(?!(?:' . self::ATTRIBUTE_BLOCK . ')*+[ \t]++\. )|' . self::LOWERCASE_NUMBER . '[.)]|' . self::UPPERCASE_NUMBER . '\))'
-        . '(?:' . self::ATTRIBUTE_BLOCK . ')*+|' . self::UPPERCASE_NUMBER . '\.(?:' . self::ATTRIBUTE_BLOCK . ')*+ ) (?:\[[ xX_>\/!?-]\] (?=[ \t]*[^ \t\r\n]))?|\[\^[^\]\n]+\]: )[ \t]*+';
+    private const NUMBER = '(?:\d{1,9}[.)]|' . self::LOWERCASE_NUMBER . '[.)]|' . self::UPPERCASE_NUMBER . '\))';
+
+    /**
+     * Marker, glued attributes and required spaces of one item. An uppercase letter or number with a dot needs two
+     * spaces (C2-B-040), and a dot takes no second dot (C2-B-043).
+     *
+     * @var string
+     */
+    private const ITEM_MARKER = '(?:(?:[-*]|' . self::NUMBER . '|\.(?!(?:' . self::ATTRIBUTE_BLOCK . ')*+[ \t]++\. ))(?:' . self::ATTRIBUTE_BLOCK . ')*+|'
+        . self::UPPERCASE_NUMBER . '\.(?:' . self::ATTRIBUTE_BLOCK . ')*+ ) ';
+
+    /**
+     * @var string
+     */
+    private const WITH_CONTENT = '(?=[ \t]*[^ \t\r\n])';
+
+    /**
+     * A bullet, number or auto-number that opens an item: a marker without content on its line is text.
+     *
+     * @var string
+     */
+    public const BULLET_LINE = '/^[ \t]*(?=' . self::ITEM_MARKER . self::WITH_CONTENT . ')(?<match>[-*])/m';
+
+    /**
+     * @var string
+     */
+    public const NUMBER_LINE = '/^[ \t]*(?=' . self::ITEM_MARKER . self::WITH_CONTENT . ')(?<match>[A-Za-z0-9]++[.)])/m';
+
+    /**
+     * @var string
+     */
+    public const AUTO_NUMBER_LINE = '/^[ \t]*(?=' . self::ITEM_MARKER . self::WITH_CONTENT . ')(?<match>\.)/m';
+
+    /**
+     * @var string
+     */
+    private const TASK_BOX = '\[[ xX_>\/!?-]\](?= ' . self::WITH_CONTENT . ')';
+
+    /**
+     * A task box directly after the spaces the marker needs (C2-B-046).
+     *
+     * @var string
+     */
+    public const TASK_LINE = '/^[ \t]*' . self::ITEM_MARKER . '(?<match>' . self::TASK_BOX . ')/m';
+
+    /**
+     * One item marker or footnote label with the spaces and task box behind it.
+     *
+     * @var string
+     */
+    public const ITEM_OPENER = '(?:' . self::ITEM_MARKER . '(?:' . self::TASK_BOX . ' )?|\[\^[^\]\n]+\]: )[ \t]*+';
 
     /**
      * Code and div opener heads that leave an attribute slot at the end of the line (C2-B-119, C2-B-122, C2-B-254):
@@ -210,6 +257,11 @@ final class LineShape
     /**
      * @var string
      */
+    private const DESCRIPTION = '/^' . self::CONTAINER_PREFIX . '(?:: +)?/';
+
+    /**
+     * @var string
+     */
     private const ITEM = '/^[ \t]*' . self::ITEM_OPENER . '/';
 
     /**
@@ -287,6 +339,18 @@ final class LineShape
     private int $quotesAbove = 0;
 
     /**
+     * The offsets of the cell separators of each table row, by the offset of its line.
+     *
+     * @var array<int, list<int>>
+     */
+    private array $rows = [];
+
+    /**
+     * Whether the line above is a table row, which a `+` line continues.
+     */
+    private bool $rowAbove = false;
+
+    /**
      * Whether the line is a lone `+` that attaches the next block.
      */
     private bool $plus = false;
@@ -313,6 +377,16 @@ final class LineShape
     private bool $abbreviation = false;
 
     private bool $payload = false;
+
+    /**
+     * @var list<array{string, int}>
+     */
+    private array $metadata = [];
+
+    /**
+     * @var array<int, true>
+     */
+    private array $inert = [];
 
     /**
      * @var array{prefix: \MarkupCarve\TempestHighlight\FencePrefix, width: int, counted: int}|null
@@ -380,19 +454,27 @@ final class LineShape
     }
 
     /**
+     * The start offsets of the lines in code fences, comment blocks and metadata payloads, closers included.
+     *
      * @return array<int, true>
      */
     public static function inertLines(string $content): array
     {
-        return self::scan($content)->fences->inert;
+        $scan = self::scan($content);
+
+        return $scan->inert + $scan->fences->inert;
     }
 
     /**
+     * The rows of code fences and metadata payloads.
+     *
      * @return list<array{string, int}>
      */
     public static function codeBodies(string $content): array
     {
-        return self::scan($content)->fences->matches;
+        $scan = self::scan($content);
+
+        return [...$scan->metadata, ...$scan->fences->matches];
     }
 
     /**
@@ -436,6 +518,16 @@ final class LineShape
         }
 
         return $bodies;
+    }
+
+    /**
+     * The cell separators of each table row, by the offset of its line.
+     *
+     * @return array<int, list<int>>
+     */
+    public static function tableRows(string $content): array
+    {
+        return self::scan($content)->rows;
     }
 
     /**
@@ -490,12 +582,20 @@ final class LineShape
 
     private function readLine(string $line, int $row, int $offset): void
     {
+        $rowAbove = $this->rowAbove;
+        $this->rowAbove = false;
         if ($this->payload || $this->fences->consume($line, $offset, $this->lineBlock['width'] ?? 0)) {
             $closesMetadata = $this->payload && preg_match('/^---[ \t]*\r?$/', $line) === 1;
             $this->lines[$offset] = ['lazy' => false, 'lineBlock' => false, 'inDiv' => $this->divs > 0, 'belowId' => false, 'meta' => $closesMetadata, 'opaque' => true, 'continues' => false];
             $this->blankAbove = !$this->payload && trim($line) === '';
             $this->captionable = !$this->payload && !$this->fences->isOpen();
             $this->quotesAbove = 0;
+            if ($this->payload) {
+                $this->inert[$offset] = true;
+            }
+            if ($this->payload && !$closesMetadata && trim($line) !== '') {
+                $this->metadata[] = [rtrim($line, "\r"), $offset];
+            }
             $this->payload = $this->payload && !$closesMetadata;
 
             return;
@@ -520,6 +620,9 @@ final class LineShape
         }
         $bom = $row === 0 && str_starts_with($line, "\xEF\xBB\xBF") ? 3 : 0;
         $this->readBlock(substr($line, $bom), $offset, $inside, $bom);
+        if (!$inside && !$this->lines[$offset]['continues'] && str_contains($line, '|')) {
+            $this->trackRow($line, $offset, $rowAbove);
+        }
     }
 
     private function readBlock(string $line, int $offset, bool $inside, int $bom): void
@@ -557,12 +660,39 @@ final class LineShape
             $owner = $this->itemOwner($line, $depth);
             $this->fences->open($line, null, $owner);
             $this->trackDiv($line, $body, $owner);
-            $this->trackParagraph($body, $depth, $item);
-            $this->trackLabel($line, $body, $depth, $this->lines[$offset]['lazy']);
+            $row = TableRow::separators($body) !== null;
+            $this->trackParagraph($body, $depth, $item, $row);
+            $this->trackLabel($line, $body, $depth, $this->lines[$offset]['lazy'], $row);
             if (!$this->open && (str_contains($line, '# ') || str_contains($line, '= ')) && preg_match(self::HEADING, $line, $heading)) {
                 $this->labelPrefix = self::blank($heading[1]);
                 $this->headingLabel = true;
                 $this->headingLines[$offset + $bom + strlen($heading[1])] = $heading[2];
+            }
+        }
+    }
+
+    private function rowStart(string $line): int
+    {
+        preg_match($this->descriptionColumn === null ? self::CONTAINERS : self::DESCRIPTION, $line, $prefix);
+
+        return strlen($prefix[0] ?? '');
+    }
+
+    private function trackRow(string $line, int $offset, bool $rowAbove): void
+    {
+        $start = $line[0] === '|' ? 0 : $this->rowStart($line);
+        $row = substr($line, $start);
+        if ($rowAbove && preg_match('/^[ \t]*\+/', $row, $plus) === 1) {
+            $row = substr_replace($row, '|', strlen($plus[0]) - 1, 1);
+        }
+        $separators = TableRow::separators($row);
+        if ($separators === null) {
+            return;
+        }
+        $this->rowAbove = true;
+        foreach ($separators as $at) {
+            if ($line[$start + $at] === '|') {
+                $this->rows[$offset][] = $offset + $start + $at;
             }
         }
     }
@@ -582,14 +712,14 @@ final class LineShape
     /**
      * A term (C2-B-069) and a caption (C2-B-146) hold text only: a line not indented past their marker starts a block.
      */
-    private function trackLabel(string $line, string $body, int $depth, bool $lazy): void
+    private function trackLabel(string $line, string $body, int $depth, bool $lazy, bool $row): void
     {
         $first = self::firstChar($body);
         if ($first === '%' && preg_match('/^[ \t]*%%(?!%)/', $body) === 1) {
             return;
         }
         $captionable = $this->captionable || $depth < $this->quotesAbove;
-        $this->captionable = TableRow::separators($body) !== null
+        $this->captionable = $row
             || ($first === ':' && self::bareRun($body, ':', 3))
             || (!$lazy && ($first === '!' || $first === '$') && preg_match(self::CAPTIONED_LINE, $body) === 1);
         $this->quotesAbove = $depth;
@@ -692,7 +822,7 @@ final class LineShape
         if ($role === 'stay') {
             $body = $block['prefix']->body($line) ?? $line;
             if (!preg_match('/^[ \t]*%{3,}/', $body)) {
-                $this->text->add($offset, $line);
+                $this->text->add($offset, $line, strlen($line) - strlen($body));
                 $this->blankBody = trim($body) === '';
             }
         } else {
@@ -735,7 +865,7 @@ final class LineShape
         }
     }
 
-    private function trackParagraph(string $body, int $depth, bool $item): void
+    private function trackParagraph(string $body, int $depth, bool $item, bool $row): void
     {
         if (self::firstChar($body) === '%' && preg_match('/^[ \t]*%%(?!%)/', $body) === 1) {
             $this->open = $this->open && preg_match('/^[ \t]*%%[ \t]*#(?:end)?region\b/', $body) !== 1;
@@ -748,7 +878,7 @@ final class LineShape
         $attributeLine = !$this->open && self::firstChar($body) === '{' && preg_match(self::ATTRIBUTE_LINE, $body) === 1;
         $this->pendingId = $attributeLine && ($this->pendingId || self::holdsId($body));
         $this->pendingAttributes = $attributeLine && $depth === 0;
-        if (trim($body) === '' || (str_contains('`:%*', self::firstChar($body)) && preg_match(self::FENCE_OR_BREAK, $body) === 1) || TableRow::separators($body) !== null) {
+        if (trim($body) === '' || (str_contains('`:%*', self::firstChar($body)) && preg_match(self::FENCE_OR_BREAK, $body) === 1) || $row) {
             $this->open = false;
             if (trim($body) !== '' && strspn($body, " \t") <= $this->itemColumn) {
                 $this->itemColumn = null;

@@ -79,6 +79,36 @@ final class CarveLanguageTest extends TestCase
         yield 'C2-B-245 heading below an effective plus' => ["- a\n+\n# h\nz\n", 'hl-keyword"># h</span>', true];
         yield 'plus outside a container is text' => ["a\n+\n# h\n", 'hl-keyword', false];
         yield 'marker without content opens no item' => ["- \n- # h\n", 'hl-keyword', false];
+
+        foreach (['A. Smith', 'II. Background', '1234567890. test', 'civil. work', '. . . gone', '+ [x] text'] as $text) {
+            yield 'paragraph ' . $text => [$text . "\n", '<span', false];
+        }
+
+        yield 'C2-B-046 ordered task' => ["a) [x] yes\n", 'a)</span> <span class="hl-value">[x]</span>', true];
+        yield 'C2-B-046 Roman ordered task' => ["II) [!] blocked\n", 'II)</span> <span class="hl-value">[!]</span>', true];
+        yield 'C2-B-123 markers in a line block are text' => ["::: |\n- one\n1. two\n> three\n. four\n:::\n", "\n- one\n1. two\n&gt; three\n. four\n", true];
+        yield 'C2-B-123 quote marks that hold a line block keep their color' => ["> ::: |\n> > three\n> :::\n", 'hl-property">&gt;</span> &gt; three', true];
+
+        foreach (["---yaml\n", "Text\n\n---yaml\n"] as $opener) {
+            yield 'metadata payload is literal below ' . $opener => [$opener . "# foo\n- item\nurl: *var*\n```txt\n%%%\n---\n# Heading\n", "<span class=\"carve-code\"># foo</span>\n<span class=\"carve-code\">- item</span>\n<span class=\"carve-code\">url: *var*</span>\n<span class=\"carve-code\">```txt</span>\n<span class=\"carve-code\">%%%</span>\n", true];
+        }
+
+        yield 'a fence run in metadata does not hide a definition' => ["---yaml\n```\n---\n\n:: a\n: b\n", 'hl-property">:</span> b', true];
+
+        foreach (['{:fr}', '{ .lead }', '{hidden}'] as $attributes) {
+            yield 'C2-B-091 attribute line ' . $attributes => [$attributes . "\nText\n", 'hl-attribute">' . $attributes . '</span>', true];
+        }
+
+        yield 'attribute line above a CSV fence' => ["{table}\n```csv\na,b\n```\n", 'hl-attribute">{table}</span>', true];
+        yield 'C2-I-036 unattached attributes are text' => ["Plain {.lead} text\n", 'hl-attribute', false];
+        yield 'attribute line in a paragraph is text' => ["Text\n{.lead}\n", 'hl-attribute', false];
+        yield 'C2-B-171 equals sign glued to text' => ["|=price | unit |\n|=SUM(A1)| b |\n", '|=</span>', false];
+        yield 'C2-B-171 empty header cell' => ["|=| a |\n", 'hl-property">|=</span>', true];
+        yield 'pipe in text' => ["A | B\n", 'hl-property', false];
+        yield 'C2-B-166 unclosed row' => ["| not a row\n", 'hl-property', false];
+        yield 'continued row keeps its pipes' => ["| a |\n+ b |\n", 'b <span class="hl-property">|</span>', true];
+        yield 'escaped pipe and pipe in code separate no cells' => ["| a \\| `b|c` |\n", '`b|c`', true];
+        yield 'row behind an item and quote marker' => ["- > | a |\n", 'hl-property">|</span> a <span class="hl-property">|</span>', true];
         yield 'U-050 false comment closer' => ["%%%\nhidden\n%%% visible?\nafter\n", 'hl-comment">after', true];
         yield 'U-055 GFM separator removed' => ["| a | b |\n|---|--:|\n", 'hl-property">|---', false];
         yield 'U-056 glued alignment removed' => ["|=< a |=> b |=~ c |\n", 'hl-property">|=&lt;', false];
@@ -121,8 +151,8 @@ final class CarveLanguageTest extends TestCase
         yield 'csv then tsv fence in an item' => ["- a\n\n  ```csv\n  q,r\n  ```\n\n  ```tsv\n  x\ty\n  ```\n", "x</span><span class=\"hl-operator\">\t</span>", true];
         yield 'csv fence after a fence with an indented closer' => ["```php\necho 1;\n  ```\n\n```csv\nx,y\n```\n", '<span class="hl-variable">x</span><span class="hl-operator">,</span>', true];
         yield 'fence language that starts with csv' => ["```csvx\nx,y\n```\n", 'hl-operator', false];
-        yield 'frontmatter closer' => ["---\ntitle: x\n---\n\nText\n", "title: x\n<span class=\"hl-comment\">---</span>", true];
-        yield 'typed metadata closer' => ["Text\n\n---toml\na = 1\n---\n", "a = 1\n<span class=\"hl-comment\">---</span>", true];
+        yield 'frontmatter closer' => ["---\ntitle: x\n---\n\nText\n", "title: x</span>\n<span class=\"hl-comment\">---</span>", true];
+        yield 'typed metadata closer' => ["Text\n\n---toml\na = 1\n---\n", "a = 1</span>\n<span class=\"hl-comment\">---</span>", true];
         yield 'C2-B-232 typed metadata after line 1' => ["Text\n\n---toml\na = 1\n---\n", 'hl-comment">---toml', true];
         yield 'C2-B-232 typed opener below paragraph text' => ["Text\n---toml\n", 'hl-comment', false];
         yield 'C2-N-002 include in a sentence is text' => ["See {{ a.crv }} here.\n", 'hl-type', false];
@@ -158,9 +188,9 @@ final class CarveLanguageTest extends TestCase
         yield 'C2-B-196 quoted line block closer stays a delimiter' => ["> ::: |\n> ::: note\n> :::\n", '&gt;</span> <span class="hl-comment">:::</span>', true];
         yield 'C2-B-196 attributed code opener line in a line block is no fence' => ["::: |\n```php {.x}{.y}\n:::\n", 'hl-comment">```php', false];
         yield 'C2-B-196 span attributes in a line block keep their color' => ["::: |\n[a]{.x}\n:::\n", 'hl-attribute', true];
-        yield 'C2-B-196 colon run behind an item marker in a line block is text' => ["::: |\n- :::\n::: note\n:::\n", "</span> :::\n::: note\n", true];
+        yield 'C2-B-196 colon run behind an item marker in a line block is text' => ["::: |\n- :::\n::: note\n:::\n", "\n- :::\n::: note\n", true];
         yield 'C2-B-196 line block in a quote in an item closes' => ["- > ::: |\n  > ::: note\n  > :::\n", '&gt;</span> <span class="hl-comment">:::</span>', true];
-        yield 'C2-B-196 colon run behind a quote mark in a quoted line block is text' => ["> ::: |\n> > :::\n> :::\n", "&gt;</span> :::\n<span", true];
+        yield 'C2-B-196 colon run behind a quote mark in a quoted line block is text' => ["> ::: |\n> > :::\n> :::\n", "&gt;</span> &gt; :::\n<span", true];
         yield 'C2-B-196 a dedented sibling item ends an item line block' => ["- ::: |\n  a\n- ::: note\n  :::\n", '-</span> <span class="hl-comment">::: note</span>', true];
         yield 'C2-B-196 a dedented quote ends a line block in a quoted item' => ["- > ::: |\n  > a\n  >\n> ::: note\n> :::\n", '&gt;</span> <span class="hl-comment">::: note</span>', true];
         yield 'C2-B-196 a footnote label with a quote mark holds a line block' => ["[^a>b]: ::: |\n        x\n        ```php\n        y\n        :::\n", 'carve-code', false];

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace MarkupCarve\TempestHighlight\Patterns;
 
-use MarkupCarve\TempestHighlight\FencedLines;
 use MarkupCarve\TempestHighlight\LineShape;
 use Tempest\Highlight\Pattern;
 use Tempest\Highlight\PatternTest;
@@ -36,11 +35,15 @@ final readonly class CarveDefinitionBodyPattern implements Pattern
     public function match(string $content): array
     {
         $lines = explode("\n", LineShape::text($content)->view(false));
-        $fenced = FencedLines::of($lines);
+        $opaque = LineShape::inertLines($content);
+        $fenced = [];
         $body = [];
         $found = [];
         $offset = 0;
         foreach ($lines as $row => $line) {
+            if (isset($opaque[$offset])) {
+                $fenced[$row] = true;
+            }
             $body[$row] = !isset($fenced[$row]) && preg_match('/^:[ \t]/', $line) && $this->underTerm($lines, $fenced, $body, $row);
             if ($body[$row]) {
                 $found[] = [':', $offset];
