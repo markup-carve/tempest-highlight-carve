@@ -26,8 +26,8 @@ final readonly class DelimitedFenceInjection implements Injection
         $replacements = [];
         $out = '';
         $from = 0;
-        foreach (LineShape::injectedBodies($content) as [$language, $offset, $length]) {
-            $parsed = $this->highlight(substr($content, $offset, $length), $language, $highlighter);
+        foreach (LineShape::injectedBodies($content) as [$language, $offset, $length, $quotes]) {
+            $parsed = $this->highlight(substr($content, $offset, $length), $language, $quotes, $highlighter);
             $out .= substr($content, $from, $offset - $from) . $parsed;
             $replacements[] = [$offset, $length, strlen($parsed)];
             $from = $offset + $length;
@@ -42,24 +42,31 @@ final readonly class DelimitedFenceInjection implements Injection
     }
 
     /**
-     * Mark the highlighted body as finished, so no Carve pattern reads it. The indentation stays outside the spans: it
-     * tells the later scan which item holds the row.
+     * Mark the highlighted body as finished, so no Carve pattern reads it. Quote marks and indentation stay outside the
+     * spans: they tell the later scan which container holds the row.
+     *
+     * @param string $body
+     * @param string $language
+     * @param list<int> $quotes
+     * @param \Tempest\Highlight\Highlighter $highlighter
      */
-    private function highlight(string $body, string $language, Highlighter $highlighter): string
+    private function highlight(string $body, string $language, array $quotes, Highlighter $highlighter): string
     {
-        $indents = [];
+        $prefixes = [];
         $rows = [];
-        foreach (explode("\n", $body) as $row) {
-            $indent = strspn($row, $language === 'csv' ? " \t" : ' ');
-            $indents[] = substr($row, 0, $indent);
-            $rows[] = substr($row, $indent);
+        foreach (explode("\n", $body) as $index => $row) {
+            $quote = $quotes[$index] ?? 0;
+            $width = $quote + strspn($row, $language === 'csv' ? " \t" : ' ', $quote);
+            $prefixes[] = substr($row, 0, $width);
+            $rows[] = substr($row, $width);
         }
-        $parsed = explode("\n", $highlighter->parse(implode("\n", $rows), $language === 'csv' ? new CsvLanguage() : new TsvLanguage()));
-        $out = array_shift($parsed);
-        foreach ($parsed as $index => $row) {
-            $out .= "\n" . $indents[$index + 1] . $row;
+        $split = $quotes !== [];
+        $table = $language === 'csv' ? new CsvLanguage($split) : new TsvLanguage($split);
+        $out = '';
+        foreach (explode("\n", $highlighter->parse(implode("\n", $rows), $table)) as $index => $row) {
+            $out .= ($index === 0 ? '' : "\n" . $prefixes[$index]) . ($split && $row !== '' ? Escape::injection($row) : $row);
         }
 
-        return $indents[0] . Escape::injection($out);
+        return $prefixes[0] . ($split ? $out : Escape::injection($out));
     }
 }

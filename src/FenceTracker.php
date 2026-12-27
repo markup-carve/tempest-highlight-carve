@@ -33,9 +33,10 @@ final class FenceTracker
     private int $indent = 0;
 
     /**
-     * Injected bodies by start offset: the language, and the end offset once a closer or the container ended them.
+     * Injected bodies by start offset: the language, the end offset once a closer or the container ended them, and the
+     * bytes of the quote marks before each row, where the fence stands in a quote.
      *
-     * @var array<int, array{string, int|null}>
+     * @var array<int, array{string, int|null, list<int>}>
      */
     public private(set) array $bodies = [];
 
@@ -94,15 +95,16 @@ final class FenceTracker
         }
         if ($this->injected !== null && $this->body === null) {
             $this->body = $offset;
-            $this->bodies[$offset] = [$this->injected, null];
+            $this->bodies[$offset] = [$this->injected, null, []];
         }
         if (($this->trackContainers || $this->injected !== null || $column === $this->indent) && LineShape::bareRun($rest, '`', strlen((string)$this->fence))) {
             $this->fence = null;
             $this->endBody($offset);
-        } elseif (trim($rest) !== '') {
-            if ($this->injected !== null) {
-                return true;
+        } elseif ($this->injected !== null) {
+            if ($this->prefix->depth > 0) {
+                $this->bodies[$this->body][2][] = strlen($line) - strlen($rest);
             }
+        } elseif (trim($rest) !== '') {
             $this->matches[] = [rtrim($rest, "\r"), $offset + strlen($line) - strlen($rest)];
         }
 
@@ -135,7 +137,7 @@ final class FenceTracker
         $this->prefix = new FencePrefix($prefix, $owner);
         $tail = (string)LineShape::insideQuotes($prefix, $this->prefix->depth);
         $this->indent = $this->trackContainers ? $this->prefix->indent : strlen($tail);
-        $this->injected = trim($prefix) === '' && preg_match(self::INJECTED, $info, $language) === 1 ? $language[1] : null;
+        $this->injected = preg_match(self::INJECTED, $info, $language) === 1 ? $language[1] : null;
         $this->body = null;
     }
 }

@@ -63,6 +63,37 @@ final class DelimitedFenceTest extends TestCase
         self::assertStringContainsString("<span class=\"hl-comment\">  ```</span>\n\n  text\n", $html);
     }
 
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function containers(): iterable
+    {
+        yield 'item' => ["- ```csv\n", '  '];
+        yield 'quote' => ["> ```csv\n", '> '];
+        yield 'nested quote' => ["> > ```csv\n", '> > '];
+        yield 'item in a quote' => ["> - ```csv\n", '>   '];
+        yield 'quote in an item' => ["- > ```csv\n", '  > '];
+        yield 'footnote' => ["[^a]: ```csv\n", '      '];
+    }
+
+    #[DataProvider('containers')]
+    public function testFenceInAContainerColorsItsFields(string $opener, string $prefix): void
+    {
+        $html = $this->highlight("{$opener}{$prefix}x,\"a\n{$prefix}b,c\"\n{$prefix}```\n\n# After\n");
+        self::assertStringContainsString('<span class="hl-variable">x</span><span class="hl-operator">,</span><span class="hl-value">&quot;a', $html);
+        self::assertStringContainsString('b,c&quot;</span>', $html);
+        self::assertSame(1, substr_count($html, 'hl-operator'));
+        self::assertSame(0, substr_count($html, 'carve-code'));
+        self::assertStringContainsString('<span class="hl-keyword"># After</span>', $html);
+    }
+
+    public function testQuoteMarksStayOutsideAStringOverSeveralRows(): void
+    {
+        $html = $this->highlight("> ```tsv\n> \"a\n>\n> b\"\tc\n> ```\n");
+        self::assertSame(5, substr_count($html, '<span class="hl-property">&gt;</span>'));
+        self::assertStringContainsString("<span class=\"hl-value\">b&quot;</span><span class=\"hl-operator\">\t</span>", $html);
+    }
+
     public function testLongBodyKeepsItsColors(): void
     {
         $html = $this->highlight("```csv\n" . str_repeat("a,https://example.org\n", 5000) . "```\n");
