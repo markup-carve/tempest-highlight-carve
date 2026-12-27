@@ -17,6 +17,7 @@ use Tempest\Highlight\Tokens\TokenTypeEnum;
 #[PatternTest(input: '- [?] maybe', output: '[?]')]
 #[PatternTest(input: '- [/] started', output: '[/]')]
 #[PatternTest(input: '- [!] blocked', output: '[!]')]
+#[PatternTest(input: '- [x] ' . "\t" . 'done', output: '[x]')]
 #[PatternTest(input: '- [!](/path)', output: null)]
 #[PatternTest(input: '- [!]text', output: null)]
 #[PatternTest(input: '-  [/] text', output: null)]
@@ -29,7 +30,7 @@ final readonly class CarveTaskMarkerPattern implements Pattern
 
     public function getPattern(): string
     {
-        return '/^[ \\t]*(?:[-*+]|\\d+[.)]|\\.) (?<match>\\[[ xX\\-_>\\/!?]\\])(?= +[^ \\t\\r\\n])/m';
+        return '/^[ \\t]*(?:[-*+]|\\d+[.)]|\\.) (?<match>\\[[ xX\\-_>\\/!?]\\])(?= [ \\t]*[^ \\t\\r\\n])/m';
     }
 
     public function getTokenType(): TokenTypeEnum
