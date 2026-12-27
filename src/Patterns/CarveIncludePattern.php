@@ -77,7 +77,6 @@ final readonly class CarveIncludePattern implements Pattern
                 $matches[$use[1]] = $use;
             }
         }
-        ksort($matches);
 
         return ['match' => array_values($matches)];
     }
