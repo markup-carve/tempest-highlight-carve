@@ -292,9 +292,9 @@ final class LineShape
     private int $quotesAbove = 0;
 
     /**
-     * Each open div: its container, the width of its run and whether it takes a caption.
+     * Each open div: its container, the item that holds it, the width of its run and whether it takes a caption.
      *
-     * @var list<array{\MarkupCarve\TempestHighlight\FencePrefix, int, bool}>
+     * @var list<array{\MarkupCarve\TempestHighlight\FencePrefix, \MarkupCarve\TempestHighlight\ItemColumn|null, int, bool}>
      */
     private array $captionableDivs = [];
 
@@ -624,14 +624,15 @@ final class LineShape
      */
     private function closesCaptionableDiv(string $line): bool
     {
-        if ($this->lineBlock !== null || !str_contains($line, ':::')) {
+        if ($this->lineBlock !== null || !str_contains($line, ':::') || preg_match('/^(' . self::CONTAINER_PREFIX . '[ \t]*)(:{3,})([^\n]*)$/', $line, $run) !== 1) {
             return false;
         }
+        $owner = end($this->itemColumns) ?: null;
         while ($this->captionableDivs !== []) {
-            [$prefix, $width, $captionable] = $this->captionableDivs[array_key_last($this->captionableDivs)];
+            [$prefix, $item, $width, $captionable] = $this->captionableDivs[array_key_last($this->captionableDivs)];
             $rest = $prefix->body($line);
             if ($rest !== null && FencePrefix::indentation($rest) >= $prefix->indent) {
-                if (!self::bareRun($rest, ':', $width)) {
+                if ($owner !== $item || !self::bareRun($rest, ':', $width)) {
                     break;
                 }
                 array_pop($this->captionableDivs);
@@ -641,9 +642,9 @@ final class LineShape
             // Its quote or item ended.
             array_pop($this->captionableDivs);
         }
-        if (preg_match('/^(' . self::CONTAINER_PREFIX . '[ \t]*)(:{3,})(?=[-0-9A-Za-z_ \t\r]|$)([^\n]*)$/', $line, $run) === 1) {
+        if (preg_match('/^(?:[-0-9A-Za-z_ \t\r]|$)/', $run[3]) === 1) {
             $captionable = preg_match('/^ *(?:figure(?![-0-9A-Za-z_])|>)/', $run[3]) === 1;
-            $this->captionableDivs[] = [new FencePrefix($run[1], end($this->itemColumns) ?: null), strlen($run[2]), $captionable];
+            $this->captionableDivs[] = [new FencePrefix($run[1], $owner), $owner, strlen($run[2]), $captionable];
         }
 
         return false;
@@ -666,7 +667,7 @@ final class LineShape
         $opens = $column === $this->descriptionColumn && preg_match('/^[ \t]*: +\S/', $body) === 1;
         if ($opens) {
             $this->description = new ItemColumn($depth, $column);
-        } elseif ($this->descriptionColumn === null || $this->description?->owns($line, $depth) === false) {
+        } elseif ($this->descriptionColumn === null || (!$this->open && $this->description?->owns($line, $depth) === false)) {
             $this->description = null;
         }
         // The innermost of an item and a description holds the fence.
