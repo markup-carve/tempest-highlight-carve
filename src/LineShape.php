@@ -329,6 +329,11 @@ final class LineShape
     private ?int $descriptionColumn = null;
 
     /**
+     * The open entry of that list, which its first `: ` line opens.
+     */
+    private ?ItemColumn $description = null;
+
+    /**
      * Whether the block that ended on the line above takes a caption (C2-B-147).
      */
     private bool $captionable = false;
@@ -358,9 +363,9 @@ final class LineShape
     private bool $rowAbove = false;
 
     /**
-     * For each open div, whether it takes a caption.
+     * Each open div: its container, the item that holds it, the width of its run and whether it takes a caption.
      *
-     * @var list<bool>
+     * @var list<array{\MarkupCarve\TempestHighlight\FencePrefix, \MarkupCarve\TempestHighlight\ItemColumn|null, int, bool}>
      */
     private array $captionableDivs = [];
 
@@ -814,13 +819,28 @@ final class LineShape
      */
     private function closesCaptionableDiv(string $line): bool
     {
-        if ($this->lineBlock !== null || !str_contains($line, ':::') || preg_match('/^' . self::CONTAINER_PREFIX . '[ \t]*:{3,}([^\n]*)$/', $line, $run) !== 1) {
+        if ($this->lineBlock !== null || !str_contains($line, ':::') || preg_match('/^(' . self::CONTAINER_PREFIX . '[ \t]*)(:{3,})([^\n]*)$/', $line, $run) !== 1) {
             return false;
         }
-        if (trim($run[1]) === '' && $this->captionableDivs !== []) {
-            return array_pop($this->captionableDivs);
+        $owner = end($this->itemColumns) ?: null;
+        while ($this->captionableDivs !== []) {
+            [$prefix, $item, $width, $captionable] = $this->captionableDivs[array_key_last($this->captionableDivs)];
+            $rest = $prefix->body($line);
+            if ($rest !== null && FencePrefix::indentation($rest) >= $prefix->indent) {
+                if ($owner !== $item || !self::bareRun($rest, ':', $width)) {
+                    break;
+                }
+                array_pop($this->captionableDivs);
+
+                return $captionable;
+            }
+            // Its quote or item ended.
+            array_pop($this->captionableDivs);
         }
-        $this->captionableDivs[] = preg_match('/^ *(?:figure(?![-0-9A-Za-z_])|>)/', $run[1]) === 1;
+        if (preg_match('/^(?:[-0-9A-Za-z_ \t\r]|$)/', $run[3]) === 1) {
+            $captionable = preg_match('/^ *(?:figure(?![-0-9A-Za-z_])|>)/', $run[3]) === 1;
+            $this->captionableDivs[] = [new FencePrefix($run[1], $owner), $owner, strlen($run[2]), $captionable];
+        }
 
         return false;
     }
@@ -834,16 +854,23 @@ final class LineShape
     }
 
     /**
-     * The body of an open description list owns its fences like an item does (C2-B-016).
+     * An open description entry owns its fences like an item does (C2-B-016).
      */
     private function openFence(string $line, string $body, int $depth, ?ItemColumn $owner): void
     {
         $column = strspn($body, " \t");
-        $description = $column === $this->descriptionColumn && self::firstChar($body) === ':';
-        if ($this->descriptionColumn !== null && ($description || $column > $this->descriptionColumn)) {
-            $owner = new ItemColumn($depth, $this->descriptionColumn);
+        $opens = $column === $this->descriptionColumn && preg_match('/^[ \t]*: +\S/', $body) === 1;
+        if ($opens) {
+            $this->description = new ItemColumn($depth, $column);
+        } elseif ($this->descriptionColumn === null || (!$this->open && $this->description?->owns($line, $depth) === false)) {
+            $this->description = null;
         }
-        $this->fences->open($line, null, $owner, $description);
+        // The innermost of an item and a description holds the fence.
+        $inner = $this->description;
+        if ($inner !== null && ($owner === null || [$inner->depth, $inner->column] > [$owner->depth, $owner->column])) {
+            $owner = $inner;
+        }
+        $this->fences->open($line, null, $owner, $opens);
     }
 
     private function continuesParagraph(string $body, string $line, int $depth, bool $item): bool

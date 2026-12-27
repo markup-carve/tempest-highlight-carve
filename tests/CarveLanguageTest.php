@@ -143,6 +143,14 @@ final class CarveLanguageTest extends TestCase
                 'below a comment in a description' => ":: T\n: %%% c\n  x\n  %%%\n# H",
                 'below a fence behind an attributed marker' => "- a\n  -{.x} ```php\n    code\n    ```\n  # H",
                 'below the caption of a figure div' => "::: figure\nx\n:::\n^ Cap\n# H",
+                'below a sibling item in a description' => ":: T\n: d\n\n  - item\n    %%%\n    x\n  - next\n\n# H",
+                'below a fence under a term' => ":: T\n  %%%\nx\n  %%%\n# H",
+                'below a fence after a quoted description' => "> :: T\n> : d\n\n  %%% c\nx\n  %%%\n# H",
+                'below the caption of a wide figure div' => ":::: figure\n:::\nx\n:::\n::::\n^ Cap\n# H",
+                'below the caption of a figure div with colon text' => "::: figure\n:::[x]\n:::\n^ Cap\n# H",
+                'below the caption after an item with an open div' => "::: figure\n- ::: note\n  x\n\n:::\n^ Cap\n# H",
+                'below a fence after a lazy line of a description' => ":: T\n: d\nlazy\n  ```php\n  x\n# H",
+                'below a caption after text with a colon run' => "> ::: figure\n> text\nlazy :::\n> :::\n> ^ Cap\n> # H",
                 'below the caption of a quote' => "> | a |\n^ Cap\n# H",
                 'below the caption of a quoted fence' => "> ```\n> x\n> ```\n^ Cap\n# H",
                 'below a plus after a lazy line' => "> text\nlazy\n+\n# H",
@@ -157,6 +165,7 @@ final class CarveLanguageTest extends TestCase
                 'plain div' => "::: note\nx\n:::\n^ text\n# H",
                 'table outside the quote' => "| a |\n> ^ text\n> # H",
                 'ended quote and a plus' => "> x\n***\n+\n# H",
+                'div in an item of a figure' => "::: figure\n- > ::: note\n  > x\n\n  :::\n  ^ Cap\n  # H\n  :::\n:::",
                 'second plus' => "- a\n+\n+\n# H",
             ] as $case => $source
         ) {
