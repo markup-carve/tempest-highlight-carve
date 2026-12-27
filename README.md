@@ -9,6 +9,8 @@
 
 Server-side syntax highlighting for [Carve](https://markup-carve.github.io/carve/) in [tempest/highlight](https://github.com/tempestphp/highlight). Use it to display Carve source in PHP applications.
 
+**[View the live demo →](https://markup-carve.github.io/tempest-carve-demo/code-lines/)** The last block on the page is Carve source highlighted by this package.
+
 ## Install
 
 Requires PHP 8.4 or newer and `tempest/highlight` 2.28 or newer within the 2.x series.
