@@ -9,7 +9,7 @@
 
 Server-side syntax highlighting for [Carve](https://markup-carve.github.io/carve/) in [tempest/highlight](https://github.com/tempestphp/highlight). Use it to display Carve source in PHP applications.
 
-**[View the live demo →](https://markup-carve.github.io/tempest-carve-demo/code-lines/)** The last block on the page is Carve source highlighted by this package.
+**[View the live demo →](https://markup-carve.github.io/tempest-carve-demo/highlight/)**
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/markup-carve/tempest-highlight-carve/main/docs/screenshots/carve-dark.png">
