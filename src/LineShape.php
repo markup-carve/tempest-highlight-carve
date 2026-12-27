@@ -778,7 +778,9 @@ final class LineShape
         }
         $this->rowAbove = true;
         if (!$rowAbove) {
-            $this->rowPrefix = new FencePrefix(substr($line, 0, $start), end($this->itemColumns) ?: null);
+            // A footnote definition opens only at the start of a line.
+            $prefix = (string)preg_replace('/\S[ \t]*\K\[\^.*$/s', '', substr($line, 0, $start));
+            $this->rowPrefix = new FencePrefix($prefix, end($this->itemColumns) ?: null);
         }
         foreach ($separators as $at) {
             if ($line[$start + $at] === '|') {
