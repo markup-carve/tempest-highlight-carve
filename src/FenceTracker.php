@@ -33,10 +33,15 @@ final class FenceTracker
     private int $indent = 0;
 
     /**
+     * The column of the opener inside its quotes, up to which the indentation of a row is none of its data.
+     */
+    private int $margin = 0;
+
+    /**
      * Injected bodies by start offset: the language, the end offset once a closer or the container ended them, and the
-     * bytes of the quote marks before each row, where the fence stands in a quote.
+     * bytes of the quote marks before each row, where the fence stands in a quote, and the margin of the rows.
      *
-     * @var array<int, array{string, int|null, list<int>}>
+     * @var array<int, array{string, int|null, list<int>, int}>
      */
     public private(set) array $bodies = [];
 
@@ -77,9 +82,7 @@ final class FenceTracker
 
     private function owns(string $rest): bool
     {
-        $column = $this->trackContainers ? FencePrefix::indentation($rest) : strspn($rest, " \t");
-
-        return trim($rest) === '' || $column >= $this->indent;
+        return trim($rest) === '' || FencePrefix::indentation($rest) >= $this->indent;
     }
 
     private function consumeCode(string $line, int $offset): bool
@@ -95,7 +98,7 @@ final class FenceTracker
         }
         if ($this->injected !== null && $this->body === null) {
             $this->body = $offset;
-            $this->bodies[$offset] = [$this->injected, null, []];
+            $this->bodies[$offset] = [$this->injected, null, [], $this->margin];
         }
         if (($this->trackContainers || $this->injected !== null || $column === $this->indent) && LineShape::bareRun($rest, '`', strlen((string)$this->fence))) {
             $this->fence = null;
@@ -137,6 +140,7 @@ final class FenceTracker
         $this->prefix = new FencePrefix($prefix, $owner);
         $tail = (string)LineShape::insideQuotes($prefix, $this->prefix->depth);
         $this->indent = $this->trackContainers ? $this->prefix->indent : strlen($tail);
+        $this->margin = FencePrefix::column((string)preg_replace('/[^\t]/', ' ', $tail));
         $this->injected = preg_match(self::INJECTED, $info, $language) === 1 ? $language[1] : null;
         $this->body = null;
     }

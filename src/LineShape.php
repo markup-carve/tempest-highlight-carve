@@ -334,19 +334,19 @@ final class LineShape
     }
 
     /**
-     * Bodies of CSV and TSV fences, as language, offset, length and the bytes of the quote marks before each row, where
-     * the fence stands in a quote. The scan always tracks containers: the flat convention of the shared one ends an
-     * indented fence at a dedented row.
+     * Bodies of CSV and TSV fences, as language, offset, length, the bytes of the quote marks before each row, where the
+     * fence stands in a quote, and the margin. The scan always tracks containers: the flat convention of the shared one
+     * ends an indented fence at a dedented row.
      *
-     * @return list<array{string, int, int, list<int>}>
+     * @return list<array{string, int, int, list<int>, int}>
      */
     public static function injectedBodies(string $content): array
     {
         $bodies = [];
-        foreach ((new self($content, true))->fences->bodies as $start => [$language, $end, $quotes]) {
+        foreach ((new self($content, true))->fences->bodies as $start => [$language, $end, $quotes, $margin]) {
             $end ??= strlen($content);
             if ($end > $start) {
-                $bodies[] = [$language, $start, $end - $start, $quotes];
+                $bodies[] = [$language, $start, $end - $start, $quotes, $margin];
             }
         }
 
