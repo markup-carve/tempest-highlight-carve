@@ -718,7 +718,7 @@ final class LineShape
         }
         $separators = $line[$bom] === '|' ? $this->separators : TableRow::separators($row);
         // A footnote definition opens only at the start of a line.
-        if ($separators === null || preg_match('/\S[ \t]+\[\^[^\]\n]+\]:[ \t]/', (string)preg_replace('/"[^"]*"/', '', substr($line, 0, $start))) === 1) {
+        if ($separators === null || preg_match('/\S[ \t]+\[\^[^\]\n]+\]:[ \t]/', (string)preg_replace('/' . self::ATTRIBUTE_BLOCK . '/', '', substr($line, 0, $start))) === 1) {
             return;
         }
         $this->rowAbove = true;
