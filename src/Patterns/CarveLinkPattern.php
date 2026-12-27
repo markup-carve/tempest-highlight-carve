@@ -18,7 +18,7 @@ use Tempest\Highlight\Tokens\TokenTypeEnum;
 #[PatternTest(input: '[text](url "a) b") c', output: '[text](url "a) b")')]
 #[PatternTest(input: '[bad](a b)', output: null)]
 #[PatternTest(input: '[bad](a\ b)', output: null)]
-#[PatternTest(input: '[x](abc[def) [foo](bar)', output: ['[x](abc[def)', '[foo](bar)'])]
+#[PatternTest(input: '\[outer]([real](url))', output: '[real](url)')]
 #[PatternTest(input: '[bad](a(b)', output: null)]
 #[PatternTest(input: '[Page Name][]', output: '[Page Name][]')]
 final readonly class CarveLinkPattern implements Pattern
@@ -27,7 +27,7 @@ final readonly class CarveLinkPattern implements Pattern
 
     public function getPattern(): string
     {
-        return '/(?<match>\\[[^\\]\\n]+\\](?:(?<open>\\()|\\[[^\\]\\n]*\\]))/';
+        return '/' . LinkDestination::ESCAPED . '|(?<match>\\[[^\\]\\n]+\\](?:(?<open>\\()|\\[[^\\]\\n]*\\]))/';
     }
 
     /**

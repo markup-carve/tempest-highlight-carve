@@ -744,11 +744,15 @@ final class LineShape
         }
         $state = $this->lines[$offset];
         // The `>` of a lazy line is text beyond the quotes of its paragraph.
-        $quotes = $this->inlineOpen && $state['lazy'] ? '{0,' . $this->quotes . '}' : '*';
-        $comment = !$inside && str_contains($line, '%%') && preg_match('/^(?:[ \t]*> )' . $quotes . '[ \t]*%%/', $line) === 1;
+        $comment = !$inside && str_contains($line, '%%') && preg_match('/^((?:[ \t]*> )*+)[ \t]*%%/', $line, $marks) === 1
+            && (!$this->inlineOpen || !$state['lazy'] || substr_count($marks[1], '>') <= $this->quotes);
         if ($this->inlineOpen && !$inside && !$comment && $state['lazy'] && ($state['continues'] || $this->open)) {
-            if ($this->quotes > 0 && preg_match('/^(?:[ \t]*>[ \t]?){1,' . $this->quotes . '}/', $line, $quotes) === 1) {
-                $this->quotePrefixes[$offset] = strlen($quotes[0]);
+            $at = $depth = 0;
+            while ($depth++ < $this->quotes && preg_match('/\G[ \t]*>[ \t]?/', $line, $quote, 0, $at) === 1) {
+                $at += strlen($quote[0]);
+            }
+            if ($at > 0) {
+                $this->quotePrefixes[$offset] = $at;
             }
         } else {
             $this->inlineStart = $offset;

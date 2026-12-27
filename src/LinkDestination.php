@@ -10,6 +10,11 @@ namespace MarkupCarve\TempestHighlight;
  */
 final class LinkDestination
 {
+    /**
+     * Escapes, which open nothing.
+     */
+    public const string ESCAPED = '\\\\[!-\/:-@\[-`{-~](*SKIP)(*F)';
+
     private const string TITLE = '/\G (?:"(?:[^"\\\\\n]++|\\\\.)*+"|\'(?:[^\'\\\\\n]++|\\\\.)*+\') *\)/';
 
     private const string ESCAPABLE = '!"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~';

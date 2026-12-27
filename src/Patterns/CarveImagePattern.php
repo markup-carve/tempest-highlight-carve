@@ -16,13 +16,14 @@ use Tempest\Highlight\Tokens\TokenTypeEnum;
 #[PatternTest(input: '![alt](img.jpg)', output: '![alt](img.jpg)')]
 #[PatternTest(input: '![img](file(v1).png)', output: '![img](file(v1).png)')]
 #[PatternTest(input: '![img](a b)', output: null)]
+#[PatternTest(input: '\![img](a)', output: null)]
 final readonly class CarveImagePattern implements Pattern
 {
     use IsPattern;
 
     public function getPattern(): string
     {
-        return '/(?<match>!\\[[^\\]\\n]*\\](?<open>\\())/';
+        return '/' . LinkDestination::ESCAPED . '|(?<match>!\\[[^\\]\\n]*\\](?<open>\\())/';
     }
 
     /**
