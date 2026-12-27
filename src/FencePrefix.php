@@ -10,6 +10,8 @@ namespace MarkupCarve\TempestHighlight;
  */
 final class FencePrefix
 {
+    private const string MARKER = '/\G' . LineShape::ITEM_OPENER . '/';
+
     /**
      * Minimum indent before each quote, then before the content.
      *
@@ -21,6 +23,11 @@ final class FencePrefix
 
     public private(set) int $indent = 0;
 
+    /**
+     * The column of the content behind the last quote, up to which the indentation of a line is none of its data.
+     */
+    public private(set) int $margin = 0;
+
     public function __construct(string $prefix, ?ItemColumn $itemColumn = null)
     {
         $this->indent = $itemColumn?->depth === 0 ? $itemColumn->column + 1 : 0;
@@ -29,7 +36,7 @@ final class FencePrefix
         $length = strlen($prefix);
         while ($at < $length) {
             $at += strspn($prefix, " \t", $at);
-            if (preg_match('/\G' . LineShape::ITEM_OPENER . '/', $prefix, $marker, 0, $at)) {
+            if (preg_match(self::MARKER, $prefix, $marker, 0, $at)) {
                 $this->indent = self::column(substr($prefix, $origin, $at - $origin)) + 1;
                 $at += strlen($marker[0]);
             } elseif (($prefix[$at] ?? '') === '>') {
@@ -41,6 +48,7 @@ final class FencePrefix
                 break;
             }
         }
+        $this->margin = self::column(substr($prefix, $origin));
     }
 
     public static function indentation(string $line): int
@@ -59,6 +67,20 @@ final class FencePrefix
         }
 
         return $column;
+    }
+
+    /**
+     * The bytes of the indentation from $at that reaches the column $to.
+     */
+    public static function marginBytes(string $line, int $at, int $to): int
+    {
+        $end = $at + strspn($line, " \t", $at);
+        $next = $at;
+        for ($column = 0; $next < $end && $column < $to; $next++) {
+            $column += $line[$next] === "\t" ? 4 - $column % 4 : 1;
+        }
+
+        return $next - $at;
     }
 
     public function body(string $line): ?string

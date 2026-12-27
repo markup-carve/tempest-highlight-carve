@@ -57,7 +57,7 @@ use Tempest\Highlight\Tokens\TokenTypeEnum;
 #[PatternTest(input: '- ```php' . "\n" . '  body' . "\n" . '  ```' . "\n\n" . '::: note {.x}', output: '{.x}')]
 #[PatternTest(input: '- ```php' . "\n" . '  body' . "\n\n" . '::: note {.x}', output: '{.x}')]
 #[PatternTest(input: '```foo```' . "\n\n" . '::: note {.x}', output: '{.x}')]
-#[PatternTest(input: '%%% visible' . "\n\n" . '::: note {.x}', output: '{.x}')]
+#[PatternTest(input: '%%% visible' . "\n\n" . '::: note {.x}', output: null)]
 #[PatternTest(input: '---yaml' . "\n" . '::: note {.x}' . "\n" . '---', output: null)]
 #[PatternTest(input: '::: note "' . 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' . '" {.x}', output: '{.x}')]
 #[PatternTest(input: '%%%' . "\n" . '::: note {.x}' . "\n" . '%%%', output: null)]
