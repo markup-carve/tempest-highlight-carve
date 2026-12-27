@@ -68,7 +68,7 @@ final readonly class CarveDefinitionBodyPattern implements Pattern
      */
     private function underTerm(array $lines, array $fenced, array $body, int $row): bool
     {
-        $blank = $fence = false;
+        $blank = $fence = $text = false;
         for ($j = $row - 1; $j >= 0; $j--) {
             $line = rtrim($lines[$j], "\r");
             if (isset($fenced[$j])) {
@@ -82,6 +82,7 @@ final readonly class CarveDefinitionBodyPattern implements Pattern
             }
             if (trim($line) === '') {
                 $blank = true;
+                $fence = $fence || $text;
 
                 continue;
             }
@@ -94,6 +95,7 @@ final readonly class CarveDefinitionBodyPattern implements Pattern
             }
             if ($line[0] === ' ' || $line[0] === "\t") {
                 $fence = $fence || TableRow::separators($line) !== null || preg_match('/^[ \t]+' . LineShape::COLON_FENCE . '/', $line) === 1;
+                $text = true;
 
                 continue;
             }
