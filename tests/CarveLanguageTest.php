@@ -53,7 +53,32 @@ final class CarveLanguageTest extends TestCase
         yield 'U-032 wrapped attribute' => ["{.a\n .b}\nParagraph.\n", 'hl-attribute', false];
         yield 'U-044 underscore break removed' => ["para\n\n___\n", 'hl-comment', false];
         yield 'U-045 spaced break removed' => ["* * *\n\n- - -\n", 'hl-comment', false];
-        yield 'U-049 wrong-column closer' => ["```\ncode\n   ```\nafter\n", 'carve-code">after</span>', true];
+        yield 'U-049 indented closer' => ["```\ncode\n   ```\nafter\n", 'carve-code">after</span>', false];
+        yield 'C2-B-109 indented closer ends the fence' => ["```php\nx\n  ```\n# Real\n", 'hl-keyword"># Real</span>', true];
+        yield 'C2-B-029 dedented body line is code' => ["  ```php\n# example\n  ```\n# Real\n", 'carve-code"># example</span>', true];
+        yield 'C2-B-029 heading below a dedented body' => ["  ```php\n# example\n  ```\n# Real\n", 'hl-keyword"># Real</span>', true];
+        yield 'C2-B-108 comment opener with text hides a heading' => ["%%% note\n# hidden\n%%%\n# Real\n", 'hl-keyword"># hidden', false];
+        yield 'C2-B-110 heading below a comment with opener text' => ["%%% note\n# hidden\n%%%\n# Real\n", 'hl-keyword"># Real</span>', true];
+
+        foreach (['- [!] ', '1. [x] ', '-{.a} ', '3){#i} [>] '] as $marker) {
+            yield 'fence behind ' . $marker => [$marker . "```php\n  # In code\n  ```\n  regular text\n", 'carve-code">  # In code</span>', true];
+            yield 'text below the fence behind ' . $marker => [$marker . "```php\n  # In code\n  ```\n  regular text\n", 'carve-code">  regular', false];
+            yield 'heading behind ' . $marker => [$marker . "# Done\n", 'hl-keyword"># Done</span>', true];
+        }
+
+        yield 'C2-B-046 unknown task state is text' => ["- [y] # Done\n", 'hl-keyword', false];
+
+        foreach (['{.row}', ' {.row}', ' %% note', '{.row} %% note'] as $suffix) {
+            yield 'heading below a row with ' . $suffix => ['| a |' . $suffix . "\n# Heading\n", 'hl-keyword"># Heading</span>', true];
+        }
+
+        yield 'C2-B-166 text behind the last pipe is no row' => ["| a | b\n# Heading\n", 'hl-keyword', false];
+        yield 'C2-B-069 heading below a term' => [":: Term\n= Heading\n", 'hl-keyword">= Heading</span>', true];
+        yield 'C2-B-148 heading below a caption' => ["| a |\n^ Cap\n= Heading\n", 'hl-keyword">= Heading</span>', true];
+        yield 'caret line below text is no caption' => ["text\n^ Cap\n= Heading\n", 'hl-keyword', false];
+        yield 'C2-B-245 heading below an effective plus' => ["- a\n+\n# h\nz\n", 'hl-keyword"># h</span>', true];
+        yield 'plus outside a container is text' => ["a\n+\n# h\n", 'hl-keyword', false];
+        yield 'marker without content opens no item' => ["- \n- # h\n", 'hl-keyword', false];
         yield 'U-050 false comment closer' => ["%%%\nhidden\n%%% visible?\nafter\n", 'hl-comment">after', true];
         yield 'U-055 GFM separator removed' => ["| a | b |\n|---|--:|\n", 'hl-property">|---', false];
         yield 'U-056 glued alignment removed' => ["|=< a |=> b |=~ c |\n", 'hl-property">|=&lt;', false];
@@ -179,7 +204,7 @@ final class CarveLanguageTest extends TestCase
         yield 'C2-B-109 a comment in a sibling item hides its example' => ["- first\n- %%%\n  ::: |\n  ::: note\n  %%%\n", '<span class="hl-comment">  ::: note</span>', true];
         yield 'C2-B-109 a comment closer opens no second comment' => ["%%% hidden\nabc\n%%%\n\n%%%\n::: |\n::: note\n%%%\n", '<span class="hl-comment">::: note</span>', true];
         yield 'C2-B-196 a quoted percent run in a line block leaves code detection alone' => ["::: |\n> %%%\n:::\n\n%%%\n```php\n%%%\n# heading\n", 'carve-code', false];
-        yield 'C2-B-108 a percent run in released code leaves code detection alone' => ["  ```carve\n%%% hidden\n  ```\n\n%%%\n```php\n%%%\n\n# heading\n", 'carve-code', false];
+        yield 'C2-B-108 a percent run in released code leaves code detection alone' => ["  ```carve\n%%% hidden\n  ```\n\n%%%\n```php\n%%%\n\n# heading\n", 'hl-keyword"># heading</span>', true];
         yield 'C2-B-081 definition-shaped text in a div starts no line-block text' => ["::: outer\n[ref]: /url\n- ::: |\n  ::: note\n  b\n  :::\n:::\n", '<span class="hl-comment">  ::: note</span>', true];
         yield 'C2-B-196 a fence that ends with its quote leaves no unsure state' => ["> ```php\n> abc\n\n::: |\n::: note\n:::\n", "\n::: note\n", true];
         yield 'C2-B-196 a line block of four colons has text lines' => [":::: |\n::: note\n::::\n", "\n::: note\n", true];

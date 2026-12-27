@@ -15,11 +15,10 @@ use Tempest\Highlight\Tokens\TokenType;
  *
  * The token holds no children, so headings, emphasis and markers inside the
  * fence stay plain code. A fence in a quote keeps its `>` prefix outside the
- * token and ends where a row drops one of the opener's `>` markers. Only a
- * closer at the opener's column closes it; a row left of that column ends the
- * holding item, and with it the fence. A
- * `csv` or `tsv` body is left to its injection, and a backtick line
- * inside a `%%%` comment opens nothing.
+ * token and ends where a row drops one of the opener's `>` markers. A closer
+ * takes any indentation the container allows; a row that leaves the holding
+ * item ends the fence. A `csv` or `tsv` body is left to its injection, and a
+ * backtick line inside a `%%%` comment opens nothing.
  */
 #[PatternTest(input: '```
 # not a heading

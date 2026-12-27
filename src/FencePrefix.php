@@ -10,6 +10,8 @@ namespace MarkupCarve\TempestHighlight;
  */
 final class FencePrefix
 {
+    private const string MARKER = '/\G' . LineShape::ITEM_OPENER . '/';
+
     /**
      * Minimum indent before each quote, then before the content.
      *
@@ -29,7 +31,7 @@ final class FencePrefix
         $length = strlen($prefix);
         while ($at < $length) {
             $at += strspn($prefix, " \t", $at);
-            if (preg_match('/\G' . LineShape::ITEM_OPENER . '/', $prefix, $marker, 0, $at)) {
+            if (preg_match(self::MARKER, $prefix, $marker, 0, $at)) {
                 $this->indent = self::column(substr($prefix, $origin, $at - $origin)) + 1;
                 $at += strlen($marker[0]);
             } elseif (($prefix[$at] ?? '') === '>') {
