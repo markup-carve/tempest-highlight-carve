@@ -31,6 +31,11 @@ use Tempest\Highlight\Tokens\TokenTypeEnum;
 #[PatternTest(input: 'plain{.lead} text', output: null)]
 #[PatternTest(input: 'text' . "\n" . '{.lead}', output: null)]
 #[PatternTest(input: '\*{.lead}', output: null)]
+#[PatternTest(input: '[x](u "t"){.b}', output: '{.b}')]
+#[PatternTest(input: '![x](u){.b}', output: '{.b}')]
+#[PatternTest(input: '(see [x](u)){.b}', output: null)]
+#[PatternTest(input: '[x](a b){.b}', output: null)]
+#[PatternTest(input: '(x){.b}', output: null)]
 final readonly class CarveAttributeBlockPattern implements Pattern
 {
     use IsPattern;
@@ -46,9 +51,9 @@ final readonly class CarveAttributeBlockPattern implements Pattern
     private const string PREFIX = '/^' . LineShape::CONTAINER_PREFIX . '/';
 
     /**
-     * What a formed host ends with.
+     * What a formed host ends with, links and images aside.
      */
-    private const string HOST = '/(?<!\\\\)(?:[*\/`>\])]|(?<![}%])\})$|:[a-zA-Z0-9+_-]+:$/';
+    private const string HOST = '/(?<!\\\\)(?:[*\/`>\]]|(?<![}%])\})$|:[a-zA-Z0-9+_-]+:$/';
 
     public function getPattern(): string
     {
@@ -62,6 +67,7 @@ final readonly class CarveAttributeBlockPattern implements Pattern
     {
         $states = LineShape::states($content);
         $rows = LineShape::tableRows($content);
+        $destinationEnds = LineShape::inline($content)->destinationEnds;
         $bodies = null;
         $matches = [];
         $offset = 0;
@@ -71,7 +77,7 @@ final readonly class CarveAttributeBlockPattern implements Pattern
                 $cells = array_flip($rows[$offset] ?? []);
                 $block = !$row && !$states[$offset]['lazy'] && !$states[$offset]['lineBlock'] && (preg_match(self::LINE, $line) === 1 || (preg_match(self::BODY_LINE, $line) === 1 && isset(($bodies ??= array_flip(array_column((new CarveDefinitionBodyPattern())->match($content)['match'] ?? [], 1)))[$offset])));
                 foreach ($runs[0] as [$run, $at]) {
-                    if (!$block && !self::attached($line, $at, $states[$offset]['continues']) && !($row && ($offset + $at > end($rows[$offset]) || isset($cells[$offset + $at - ($line[max(0, $at - 1)] === '=' ? 2 : 1)])))) {
+                    if (!$block && !isset($destinationEnds[$offset + $at]) && !self::attached($line, $at, $states[$offset]['continues']) && !($row && ($offset + $at > end($rows[$offset]) || isset($cells[$offset + $at - ($line[max(0, $at - 1)] === '=' ? 2 : 1)])))) {
                         continue;
                     }
                     if (!str_contains($run, '}{')) {

@@ -51,6 +51,13 @@ final class InlineText
     private array $links = [];
 
     /**
+     * The offsets behind link and image destinations, as keys.
+     *
+     * @var array<int, true>
+     */
+    public private(set) array $destinationEnds = [];
+
+    /**
      * @var list<string>|null
      */
     private ?array $views = null;
@@ -139,6 +146,7 @@ final class InlineText
                 $close = $open !== null && ($text[$at] ?? '') === '(' ? $destinations->end($at) : null;
                 if ($close !== null) {
                     $this->link($start + $open, $start + $offset);
+                    $this->destinationEnds[$start + $close] = true;
                     $this->mask($start + $at, $close - $at);
                     $at = $close;
                 }
