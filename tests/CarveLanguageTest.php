@@ -127,6 +127,8 @@ final class CarveLanguageTest extends TestCase
         yield 'row in a new quote below a table' => ["| a |\n> + b |\n> {.x}\n> Text\n", 'hl-attribute', false];
         yield 'continued row outside the second table' => ["| a |\n- > | b |\n+ c |\n", 'c <span', false];
         yield 'text below a blank line under a term' => [":: T\n\n  | not a row\n: {.a}\n  Text\n", 'hl-attribute', false];
+        yield 'continued row outside the inner item of the table' => ["- - | a |\n    | b |\n + c |\n", 'c <span', false];
+        yield 'comment below a blank line under a term' => [":: T\n\n  %% note\n: {.a}\n  Text\n", 'hl-attribute">{.a}</span>', true];
         yield 'pipe in text' => ["A | B\n", 'hl-property', false];
         yield 'C2-B-166 unclosed row' => ["| not a row\n", 'hl-property', false];
         yield 'continued row keeps its pipes' => ["| a |\n+ b |\n", 'b <span class="hl-property">|</span>', true];

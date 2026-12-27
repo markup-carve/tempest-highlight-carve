@@ -631,7 +631,7 @@ final class LineShape
     {
         // A `+` row continues the row above in the same quotes and items.
         $inRow = $this->rowAbove ? $this->rowPrefix?->body($line) : null;
-        $rowAbove = $inRow !== null && self::firstChar($inRow) === '+' && FencePrefix::indentation($inRow) >= $this->rowPrefix->indent;
+        $rowAbove = $inRow !== null && in_array(self::firstChar($inRow), ['+', '|'], true) && FencePrefix::indentation($inRow) >= $this->rowPrefix->indent;
         $this->separators = null;
         $inlineOpen = $this->inlineOpen;
         $this->inlineOpen = false;
