@@ -938,7 +938,13 @@ final class LineShape
 
     private function interruptsItem(string $body, int $depth): bool
     {
-        if ($this->itemColumn === null || $depth !== $this->itemDepth) {
+        if ($this->itemColumn === null) {
+            // The item may hold a block only, which the paragraph stands in. A footnote marker is text there.
+            $owner = end($this->itemColumns);
+
+            return $owner && $depth === $owner->depth && FencePrefix::indentation($body) <= $owner->column && !str_starts_with(ltrim($body), '[^');
+        }
+        if ($depth !== $this->itemDepth) {
             return false;
         }
 
