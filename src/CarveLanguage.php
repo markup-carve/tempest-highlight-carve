@@ -146,9 +146,6 @@ class CarveLanguage extends BaseLanguage
             }
             $replacement = match (true) {
                 $pattern instanceof CarveThematicBreakPattern => new CarvePattern('/^(?<match>\\*{3,})[ \\t]*$/m', T::COMMENT, block: true),
-                $pattern instanceof CarveOrderedListMarkerPattern => new CarvePattern('/^[^\\S\\n]*(?<match>\\d+[.)](?= )|(?:[A-Za-z]|[ivxlcdm]{2,}|[IVXLCDM]{2,})(?:\\)(?= )|\\.(?= )))/m', T::PROPERTY),
-                $pattern instanceof CarveTableHeaderCellPattern => new CarvePattern('(?<match>\\|=(?:\\{(?:[<>~][\\^~v]?|\\?[\\^~v])(?: [^}\\n]*)?\\}(?= ))?)', T::PROPERTY, block: true),
-                $pattern instanceof CarveTableCellPattern => new CarvePattern('(?<match>\\|(?:\\{(?:[<>~][\\^~v]?|\\?[\\^~v])(?: [^}\\n]*)?\\}(?= ))?)', T::PROPERTY, block: true),
                 $pattern instanceof CarveUnderlinePattern => new CarvePattern('(?<match>\\{_[^}\\n]+_\\})', T::GENERIC),
                 $pattern instanceof CarveStrikePattern => new CarvePattern('(?<match>\\{~[^}\\n]+~\\})', T::GENERIC),
                 $pattern instanceof CarveHighlightPattern => new CarvePattern('(?<match>\\{=[^}\\n]+=\\})', T::GENERIC),

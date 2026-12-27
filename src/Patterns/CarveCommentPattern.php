@@ -33,6 +33,11 @@ final readonly class CarveCommentPattern implements Pattern
         $matches = [];
         $offset = 0;
         foreach (explode("\n", LineShape::text($content)->view(false)) as $line) {
+            if (!str_contains($line, '%%')) {
+                $offset += strlen($line) + 1;
+
+                continue;
+            }
             $pattern = $this->getPattern();
             if (!preg_match('/^(?:> )*(?:(?:#{1,6}|={1,6}) |\^ )/', $line)) {
                 $pattern = str_replace('|$)', ')', $pattern);
