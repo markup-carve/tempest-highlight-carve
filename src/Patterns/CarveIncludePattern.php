@@ -31,6 +31,8 @@ use Tempest\Highlight\Tokens\TokenTypeEnum;
 #[PatternTest(input: '. {{ a.crv }}', output: '{{ a.crv }}')]
 #[PatternTest(input: '+ {{ a.crv }}', output: null)]
 #[PatternTest(input: 'a. : {{ a.crv }}', output: null)]
+#[PatternTest(input: '>: {{ a.crv }}', output: null)]
+#[PatternTest(input: '> > > > > > > > > > > > > > > > > > > > > > > > {{ a.crv }}', output: '{{ a.crv }}')]
 #[PatternTest(input: '> : {{ a.crv }}', output: '{{ a.crv }}')]
 #[PatternTest(input: '> {{ a.crv }}', output: '{{ a.crv }}')]
 #[PatternTest(input: '- {{ a.crv }}  ', output: '{{ a.crv }}')]
@@ -51,7 +53,7 @@ final readonly class CarveIncludePattern implements Pattern
 
     public function getPattern(): string
     {
-        return '/^(?<prefix>(?:(?:[ \\t]*>[ \\t]?)*[ \\t]*: )?' . LineShape::CONTAINER_PREFIX . '[ \\t]*)(?<match>' . LineShape::INCLUDE . ')[ \\t]*\\r?$/m';
+        return '/^(?<prefix>(?:(?:[ \\t]*> )*+[ \\t]*: )?' . LineShape::CONTAINER_PREFIX . '[ \\t]*)(?<match>' . LineShape::INCLUDE . ')[ \\t]*\\r?$/m';
     }
 
     /**

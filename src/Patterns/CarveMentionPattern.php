@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MarkupCarve\TempestHighlight\Patterns;
 
 use MarkupCarve\TempestHighlight\LineBlockPattern;
+use MarkupCarve\TempestHighlight\LineShape;
 use Tempest\Highlight\Pattern;
 use Tempest\Highlight\PatternTest;
 use Tempest\Highlight\Tokens\TokenTypeEnum;
@@ -32,6 +33,8 @@ use Tempest\Highlight\Tokens\TokenTypeEnum;
 #[PatternTest(input: '{{ data.csv @rows:2-5 @cols:1 }}', output: null)]
 #[PatternTest(input: '{{ a.crv @lines:1-2 }} @user', output: '@user')]
 #[PatternTest(input: '{{ "a}}b.crv" @lines:1-3 }}', output: null)]
+#[PatternTest(input: '- {{ a.crv @cols:"a}},b" @rows:1 }}', output: null)]
+#[PatternTest(input: '{{ "oops }} @user said "hi" and {{ file.crv }}', output: '@user')]
 final readonly class CarveMentionPattern implements Pattern
 {
     use LineBlockPattern;
@@ -40,7 +43,7 @@ final readonly class CarveMentionPattern implements Pattern
 
     public function getPattern(): string
     {
-        return '/\\{\\{\\s(?: *+"(?:[^"\\\\\\n]|\\\\[^\\n])*+")?[^}\\n]*\\}\\}(*SKIP)(*F)|(?<![\\w\\/:<])(?<match>[@#](?=(?:[\\w-]+\\.(?=[\\w-]))*[\\w-]*[a-zA-Z])[\\w-]+(?:\\.[\\w-]+)*)/';
+        return '/^[^{@#\\n]*+' . LineShape::INCLUDE . '[ \\t]*\\r?$(*SKIP)(*F)|\\{\\{\\s[^}\\n]*\\}\\}(*SKIP)(*F)|(?<![\\w\\/:<])(?<match>[@#](?=(?:[\\w-]+\\.(?=[\\w-]))*[\\w-]*[a-zA-Z])[\\w-]+(?:\\.[\\w-]+)*)/m';
     }
 
     public function getTokenType(): TokenTypeEnum
