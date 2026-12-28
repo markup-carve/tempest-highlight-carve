@@ -18,6 +18,12 @@ final class InlineText
     private const string ATOM = '/\\\\[!-\/:-@\[-`{-~]|`++|(?<!\S)%%|\{%.*?%\}|<[A-Za-z][A-Za-z0-9+.-]*+:[^\s<>`]*+>|[\[\]]/';
 
     /**
+     * How many levels of links and images in link text get a view. Deeper ones count as text of the last level, which
+     * keeps the views linear in the source.
+     */
+    private const int LEVELS = 3;
+
+    /**
      * Code spans, one entry per line of the source.
      *
      * @var list<array{string, int}>
@@ -43,7 +49,24 @@ final class InlineText
      */
     private array $masks = [];
 
-    private ?string $view = null;
+    /**
+     * Start and end of the text of each link and image, inner ones first.
+     *
+     * @var list<array{int, int}>
+     */
+    private array $links = [];
+
+    /**
+     * The offsets behind link and image destinations, as keys.
+     *
+     * @var array<int, true>
+     */
+    public private(set) array $destinationEnds = [];
+
+    /**
+     * @var list<string>|null
+     */
+    private ?array $views = null;
 
     /**
      * `u` where the source needs it. PCRE refuses invalid UTF-8 as a whole, so patterns match its bytes.
@@ -70,21 +93,93 @@ final class InlineText
 
     /**
      * The source with every code span, comment, escape, autolink and link destination blanked and with table cells on
-     * lines of their own, so that no emphasis starts, ends or runs across them (C2-I-005, C2-B-223).
+     * lines of their own, so that no emphasis starts, ends or runs across them (C2-I-005, C2-B-223). Link text is
+     * blanked too and stands alone in views of its own, because emphasis cannot cross its brackets.
+     *
+     * @return list<string>
      */
-    public function view(): string
+    public function views(): array
     {
-        if ($this->view === null) {
+        if ($this->views === null) {
             $view = '';
             $from = 0;
             foreach ($this->masks as [$at, $mask]) {
                 $view .= substr($this->source, $from, $at - $from) . $mask;
                 $from = $at + strlen($mask);
             }
-            $this->view = $view . substr($this->source, $from);
+            $view .= substr($this->source, $from);
+            $this->views = $this->links === [] ? [$view] : $this->splitLinks($view);
         }
 
-        return $this->view;
+        return $this->views;
+    }
+
+    /**
+     * The text outside of links, then the link texts of each nesting level.
+     *
+     * @return list<string>
+     */
+    private function splitLinks(string $view): array
+    {
+        $levels = $ends = [];
+        foreach ($this->sortedLinks() as [$start, $end]) {
+            while ($ends !== [] && $ends[array_key_last($ends)] <= $start) {
+                array_pop($ends);
+            }
+            if (count($ends) < self::LEVELS) {
+                $levels[count($ends)][] = [$start, $end];
+            }
+            $ends[] = $end;
+        }
+        $views = [self::blankRanges($view, $levels[0])];
+        foreach ($levels as $level => $ranges) {
+            $views[] = self::onlyRanges(self::blankRanges($view, $levels[$level + 1] ?? []), $ranges);
+        }
+
+        return $views;
+    }
+
+    /**
+     * @return list<array{int, int}>
+     */
+    private function sortedLinks(): array
+    {
+        $links = $this->links;
+        sort($links);
+
+        return $links;
+    }
+
+    /**
+     * @param string $view
+     * @param list<array{int, int}> $ranges
+     */
+    private static function blankRanges(string $view, array $ranges): string
+    {
+        $blanked = '';
+        $from = 0;
+        foreach ($ranges as [$start, $end]) {
+            $blanked .= substr($view, $from, $start - $from) . preg_replace('/[^\n]/', "\x01", substr($view, $start, $end - $start));
+            $from = $end;
+        }
+
+        return $blanked . substr($view, $from);
+    }
+
+    /**
+     * @param string $view
+     * @param list<array{int, int}> $ranges
+     */
+    private static function onlyRanges(string $view, array $ranges): string
+    {
+        $only = '';
+        $from = 0;
+        foreach ($ranges as [$start, $end]) {
+            $only .= str_repeat("\n", $start - $from) . substr($view, $start, $end - $start);
+            $from = $end;
+        }
+
+        return $only;
     }
 
     private function read(int $start, int $end, bool $verse): void
@@ -94,7 +189,7 @@ final class InlineText
             return;
         }
         $destinations = new LinkDestination($text);
-        $brackets = 0;
+        $brackets = [];
         $lastRuns = null;
         $at = 0;
         while (preg_match(self::ATOM, $text, $match, PREG_OFFSET_CAPTURE, $at) === 1) {
@@ -102,12 +197,13 @@ final class InlineText
             $before = $at;
             $at = $offset + strlen($atom);
             if ($atom === '[') {
-                $brackets++;
+                $brackets[] = $at;
             } elseif ($atom === ']') {
-                $brackets--;
-                $close = $brackets >= 0 && ($text[$at] ?? '') === '(' ? $destinations->end($at) : null;
-                $brackets = max(0, $brackets);
+                $open = array_pop($brackets);
+                $close = $open !== null && ($text[$at] ?? '') === '(' ? $destinations->end($at) : null;
                 if ($close !== null) {
+                    $this->links[] = [$start + $open, $start + $offset];
+                    $this->destinationEnds[$start + $close] = true;
                     $this->mask($start + $at, $close - $at);
                     $at = $close;
                 }
