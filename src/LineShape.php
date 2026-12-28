@@ -740,6 +740,9 @@ final class LineShape
             $this->trackDiv($line, $body, $owner);
             $this->separators = TableRow::separators($body);
             $row = $this->separators !== null || ($rowAbove && preg_match('/^([ \t]*)\+(.*)$/s', $body, $plus) === 1 && TableRow::separators($plus[1] . '|' . $plus[2]) !== null);
+            if (!$this->open && $this->outsideQuotedItem($line, $depth)) {
+                $this->inFootnote = false;
+            }
             $this->trackParagraph($body, $depth, $item, $row);
             $this->open = $this->open && !$this->fences->isOpen();
             $this->trackLabel($line, $body, $depth, $this->lines[$offset]['lazy'], $row, $text);

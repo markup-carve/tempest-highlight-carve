@@ -37,6 +37,8 @@ final class InlineTextTest extends TestCase
         yield 'opens inside, closes behind' => ['[a *b](u) c*', []];
         yield 'inside' => ['[a *b* c](u) and [/d/](v)', ['*b*', '/d/']];
         yield 'image in a link' => ['[a *b* ![x*](u) c*](v)', ['*b*']];
+        yield 'closes inside an image in a link' => ['*a [b *c ![d*](u)](v) f*', ['*a [b *c ![d*](u)](v) f*']];
+        yield 'inside an image in a link' => ['[a ![/b/](u) *c*](v)', ['*c*', '/b/']];
         yield 'code in link text' => ['*a [`b*`](u) c*', ['*a [`b*`](u) c*']];
         yield 'multibyte link text' => ['*ä [ö* ü](u) é*', ['*ä [ö* ü](u) é*']];
         yield 'no link' => ['*a [b* c]', ['*a [b*']];

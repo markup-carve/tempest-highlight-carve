@@ -56,6 +56,8 @@ final class CarveLanguageTest extends TestCase
         yield 'item below an item of a footnote' => ["[^1]: - one\n- two", 'hl-property">-</span> two', true];
         yield 'item below a blank line and a footnote' => ["[^1]: note\n\n- item", 'hl-property">-', true];
         yield 'item below a link definition and a footnote' => ["[^1]: note\n[r]: /url\n- item", 'hl-property">-', true];
+        yield 'heading shape in a quote below a footnote is lazy' => ["[^1]: note\n\n> quote\n[r]: /url\n= H", 'hl-keyword', false];
+        yield 'heading below a quote in a footnote' => ["[^1]: note\n\n  > quote\n[r]: /url\n= H", 'hl-keyword">= H', true];
         yield 'item below footnote-shaped text of an item' => ["- one\n[^1]: text\n- two", 'hl-property">-</span> two', true];
         yield 'item below an indented footnote shape in an item' => ["- one\n  [^1]: text\n- two", 'hl-property">-</span> two', true];
         yield 'list marker below an indented abbreviation is lazy' => ["  *[A]: text\n- item", 'hl-property', false];
