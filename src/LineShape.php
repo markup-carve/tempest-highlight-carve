@@ -100,6 +100,13 @@ final class LineShape
     private const LAST_ITEM = '/(?:^|[ \t])\K' . self::ITEM_MARKER . '(?=(?:\[.\] )?[ \t]*$)/';
 
     /**
+     * The markers of a footnote definition that holds no item on its first line.
+     *
+     * @var string
+     */
+    private const FOOTNOTE_PREFIX = '/^\[\^[^\]]++\]: +(?:> *)*$/';
+
+    /**
      * One item marker or footnote label with the spaces and task box behind it.
      *
      * @var string
@@ -262,7 +269,8 @@ final class LineShape
         '/^[ \t]*\*{3,}[ \t]*$/',
         '/^[ \t]*' . self::INCLUDE . '[ \t]*\r?$/',
         '/^[ \t]*(?:`{3,}(?![^`\n]*`)|' . self::COLON_FENCE . '|%{3,})/',
-        '/^[ \t]*\*?\[(?!\^)[^\]\n]+\]:[ \t]/',
+        '/^\*\[[^\]\n]+\]:[ \t]/',
+        LinkDefinition::LINE,
         '/^[ \t]*::[A-Za-z_][A-Za-z0-9_-]*\[[^\n]*\](?:\{[^}\n]*\})*[ \t]*$/',
         '/^\{\$[A-Za-z0-9_][^}\n]*\}(?:\{[^}\n]*\})*: \S/',
     ];
@@ -285,7 +293,7 @@ final class LineShape
     /**
      * @var string
      */
-    private const DESCRIPTION = '/^' . self::CONTAINER_PREFIX . '(?:: +)?/';
+    private const DESCRIPTION = '/^' . self::CONTAINER_PREFIX . '(?:: [ \t]*)?/';
 
     /**
      * @var string
@@ -305,7 +313,7 @@ final class LineShape
     /**
      * @var string
      */
-    private const LABEL = '/^(' . self::CONTAINER_PREFIX . '[ \t]*)(?:(?<term>::) +|\^ [ \t]*)[^ \t\r]/';
+    private const LABEL = '/^(' . self::CONTAINER_PREFIX . '[ \t]*)(?:(?<term>::) [ \t]*|\^ [ \t]*)[^ \t\r]/';
 
     /**
      * @var string
@@ -372,6 +380,13 @@ final class LineShape
      * The number of quotes around that list.
      */
     private int $descriptionDepth = 0;
+
+    /**
+     * The quotes, column and open entry of each list around that list.
+     *
+     * @var list<array{int, int, \MarkupCarve\TempestHighlight\ItemColumn|null}>
+     */
+    private array $outerDescriptions = [];
 
     /**
      * The open entry of that list, which its first `: ` line opens.
@@ -904,15 +919,16 @@ final class LineShape
      */
     private function hostsPlus(): bool
     {
-        if ($this->region !== '') {
-            return !$this->open && !$this->pendingAttributes && $this->divs <= $this->regionDivs && !str_starts_with($this->target, ':: ');
-        }
-
         $quotes = max($this->quotesAbove, $this->open ? $this->quotes : 0);
         $item = end($this->itemColumns) ?: null;
         [$div, $divItem] = end($this->captionableDivs) ?: [null, null];
-        $inDiv = $div !== null && $divItem === $item && $div->depth >= $quotes;
-        if ($inDiv || ($item !== null && $this->descriptionColumn > $item->column)) {
+        if ($div !== null && $divItem === $item && $div->depth >= $quotes) {
+            return false;
+        }
+        if ($this->region !== '') {
+            return !$this->open && !$this->pendingAttributes && $this->divs <= $this->regionDivs && !str_starts_with($this->target, ':: ');
+        }
+        if ($item !== null && $this->descriptionColumn > $item->column) {
             return false;
         }
 
@@ -979,7 +995,7 @@ final class LineShape
             $this->trackRow($line, $offset, $rowAbove, $bom);
         }
         $state = $this->lines[$offset];
-        if (!$inside && !$state['lazy'] && !$state['continues'] && !$state['inDiv']) {
+        if (str_starts_with($line, '[') && !$inside && $this->region === '' && !$state['lazy'] && !$state['continues'] && !$state['inDiv']) {
             $this->definitions->open($line, $offset);
         }
         $this->inlineOpen = $inlineOpen;
@@ -1030,7 +1046,12 @@ final class LineShape
         } else {
             // Paragraph text, lazy lines included, stays in the containers of the paragraph.
             $text = $this->open && trim($body) !== '' && !self::interrupts($body);
-            $owner = $text ? (end($this->itemColumns) ?: null) : $this->itemOwner($line, $depth);
+            // C2-B-137: a comment line closes no container either.
+            $stays = $text || (self::firstChar($body) === '%' && preg_match('/^[ \t]*%%(?!%|[ \t]*#(?:end)?region\b)/', $body) === 1);
+            $owner = $stays ? (end($this->itemColumns) ?: null) : $this->itemOwner($line, $depth);
+            if ($this->descriptionColumn !== null && !$stays && !$this->lines[$offset]['lazy']) {
+                $this->leaveDescriptions($line, $body, $depth);
+            }
             if (!$text && $this->openFence($line, $body, $depth, $owner)) {
                 $this->descriptionLines[$offset] = true;
                 $mark = strlen($line) - strlen($body) + strspn($body, " \t");
@@ -1141,7 +1162,7 @@ final class LineShape
     {
         $first = self::firstChar($body);
 
-        return ($first === ':' && $depth === $this->quotes && $this->descriptionColumn === strspn($body, " \t") && preg_match('/^[ \t]*::? +\S/', $body) === 1)
+        return ($first === ':' && $depth === $this->quotes && $this->listsDescriptionsAt($depth, strspn($body, " \t")) && preg_match('/^[ \t]*::? [ \t]*\S/', $body) === 1)
             || ($first === '^' && (($this->captionable && $depth <= $this->quotesAbove) || $depth < min($this->quotes, $this->quotesAbove)) && preg_match('/^[ \t]*\^ [ \t]*\S/', $body) === 1)
             || ($depth === 0 && $this->inFootnote && $this->itemColumn !== null && preg_match('/^\*?\[[^\]\n]+\]: /', $body) === 1);
     }
@@ -1173,11 +1194,47 @@ final class LineShape
             $this->labelPrefix = self::blank($label[1]);
             if (isset($label['term'])) {
                 $this->termPrefix = strlen($label[1]);
-                $this->descriptionDepth = substr_count($this->labelPrefix, '>');
-                $this->descriptionColumn = strlen((string)preg_replace('/^.*> /', '', $this->labelPrefix));
+                $this->openDescriptions(substr_count($this->labelPrefix, '>'), strlen((string)preg_replace('/^.*> /', '', $this->labelPrefix)));
             }
-        } elseif (!$lazy && ($depth !== $this->descriptionDepth || (($this->description === null || strspn($body, " \t") <= $this->descriptionColumn) && !preg_match('/^[ \t]*(?:: +\S|\r?$)/', $body)))) {
-            $this->descriptionColumn = null;
+        }
+    }
+
+    private function listsDescriptionsAt(int $depth, int $column): bool
+    {
+        foreach ([[$this->descriptionDepth, $this->descriptionColumn, null], ...$this->outerDescriptions] as [$listDepth, $listColumn]) {
+            if ($listColumn === $column && $listDepth === $depth) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * A term opens a list, inside the entry of the list around it or as the next entry of the open one.
+     */
+    private function openDescriptions(int $depth, int $column): void
+    {
+        if ($this->descriptionColumn !== null && [$depth, $column] !== [$this->descriptionDepth, $this->descriptionColumn]) {
+            $this->outerDescriptions[] = [$this->descriptionDepth, $this->descriptionColumn, $this->description];
+        }
+        $this->description = null;
+        [$this->descriptionDepth, $this->descriptionColumn] = [$depth, $column];
+    }
+
+    /**
+     * Close the lists that `$line` stands outside of. An entry holds the lines indented past its marker once its first
+     * description has opened.
+     */
+    private function leaveDescriptions(string $line, string $body, int $depth): void
+    {
+        while ($this->descriptionColumn !== null) {
+            $marked = $depth === $this->descriptionDepth && strspn($body, " \t") === $this->descriptionColumn && preg_match('/^[ \t]*::? [ \t]*\S/', $body) === 1;
+            $blank = trim($body) === '' && $depth === $this->descriptionDepth;
+            if ($marked || $blank || ($this->description !== null && (new ItemColumn($this->descriptionDepth, $this->descriptionColumn))->owns($line, $depth))) {
+                return;
+            }
+            [$this->descriptionDepth, $this->descriptionColumn, $this->description] = array_pop($this->outerDescriptions) ?? [0, null, null];
         }
     }
 
@@ -1231,7 +1288,7 @@ final class LineShape
     private function openFence(string $line, string $body, int $depth, ?ItemColumn $owner): bool
     {
         $column = strspn($body, " \t");
-        $opens = $column === $this->descriptionColumn && $depth === $this->descriptionDepth && preg_match('/^[ \t]*: +\S/', $body) === 1;
+        $opens = $column === $this->descriptionColumn && $depth === $this->descriptionDepth && preg_match('/^[ \t]*: [ \t]*\S/', $body) === 1;
         if ($opens) {
             $this->description = new ItemColumn($depth, $column);
         } elseif ($this->descriptionColumn === null || $this->description?->owns($line, $depth) === false) {
@@ -1425,7 +1482,7 @@ final class LineShape
     private function definitionIsText(string $body, int $depth): bool
     {
         $text = (str_contains($body, ']: ') || str_contains($body, '}: '))
-            && ($depth > 0 || $this->divs > 0 || strspn($body, " \t") > 0)
+            && ($depth > 0 || $this->divs > 0 || $this->region !== '' || strspn($body, " \t") > 0)
             && preg_match('/^[ \t]*(?:\*?\[[^\]]+\]|\{\$[^}]+\}): /', $body) === 1;
         // In an item, the next marker still opens an item below it.
         $inItem = $this->itemColumn !== null && ($this->open || ($depth === $this->itemDepth && strspn($body, " \t") > $this->itemColumn));
@@ -1447,14 +1504,14 @@ final class LineShape
         $this->open = !self::closedBlock($text);
         $this->quotes = $depth;
         if ($item) {
-            $this->itemColumns[] = new ItemColumn($depth, FencePrefix::indentation($body), preg_match('/^\[\^[^\]]++\]: +[^ \t]/', $body) === 1 && $text === (string)preg_replace('/^[^\]]++\]: +/', '', $body));
+            $this->itemColumns[] = new ItemColumn($depth, FencePrefix::indentation($body), $depth === 0 && preg_match(self::FOOTNOTE_PREFIX, substr($body, 0, strlen($body) - strlen($text))) === 1);
         }
         if ($item && (!str_starts_with($text, ':::') || $this->lineBlock !== null)) {
             $column = strspn($body, " \t");
             $prefix = substr($body, 0, strlen($body) - strlen($text));
             $label = $depth === 0 && str_starts_with($prefix, '[^');
             $this->inFootnote = $label || ($column > 0 && $this->itemColumn !== null && $this->inFootnote);
-            $this->footnote = $label && preg_match('/^[^\]]++\]: +(?:> *)*$/', $prefix) === 1;
+            $this->footnote = $label && preg_match(self::FOOTNOTE_PREFIX, $prefix) === 1;
             $this->itemColumn = $column;
             $this->itemDepth = $depth;
             $this->quotes += substr_count(self::blank($prefix), '>');

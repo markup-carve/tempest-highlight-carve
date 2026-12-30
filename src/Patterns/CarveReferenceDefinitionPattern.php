@@ -23,7 +23,7 @@ final readonly class CarveReferenceDefinitionPattern implements Pattern
 
     public function getPattern(): string
     {
-        return '/^(?<match>[ \\t]*(?:\\[\\^?[^\\]\\n]+\\]|\\*\\[[^\\]\\n]+\\]):)(?=[ \\t])/m';
+        return '/^(?<match>[ \\t]*(?:\\[\\^?(?:\\\\.|[^\\\\\\[\\]\\n])++\\]|\\*\\[[^\\]\\n]+\\]):)(?=[ \\t])/m';
     }
 
     public function getTokenType(): TokenTypeEnum

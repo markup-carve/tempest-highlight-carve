@@ -37,8 +37,8 @@ final class LinkDestination
      */
     public static function matches(string $pattern, string $content): array
     {
-        $destinations = new self($content);
         $view = LineShape::inline($content)->withoutHiddenBrackets();
+        $destinations = new self($view);
         $matches = [];
         $at = 0;
         while (preg_match($pattern, $view, $match, PREG_OFFSET_CAPTURE, $at) === 1) {

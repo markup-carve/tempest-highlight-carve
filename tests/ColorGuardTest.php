@@ -35,6 +35,9 @@ final class ColorGuardTest extends TestCase
         yield 'item in a description' => [":: T\n: - [x] a", 'T a'];
         yield 'descriptions in a quote and an item' => ["> :: T\n> : d\n\n- :: U\n  : e\n\n  : f", 'T d U e f'];
         yield 'description shape in the text of an item' => ["- a\n  :: T\n  : d", 'a :: T : d'];
+        yield 'description below a quote in the one above' => [":: T\n: a\n\n  > q\n\n: b", 'T a q b'];
+        yield 'description below a nested list' => [":: T\n: a\n\n  :: U\n  : c\n\n: b", 'T a U c b'];
+        yield 'description marks before tabs' => [":: \tT\n: \tbody", 'T body'];
         yield 'items' => ["-{.a} a\n\n. b\n\na) c\n\nII. d", 'a b c II. d'];
         yield 'item in lazy text' => ["text\n- a", 'text - a'];
         yield 'item shape in verse' => ["::: |\n- - a\n:::", '- - a'];
@@ -62,6 +65,9 @@ final class ColorGuardTest extends TestCase
         yield 'plus in a div on a marker line' => ["- ::: note\n  b\n+\nc\n  :::", 'b + c'];
         yield 'plus in an open quoted div' => ["> ::: note\n> b\n+\nc", 'b + c'];
         yield 'plus below a term in an item' => ["- :: T\n+\nc", 'T + c'];
+        yield 'plus below a comment in an item' => ["- # H\n%% note\n+\n# Next", ''];
+        yield 'plus below more of a quoted footnote' => ["[^a]: > q\n\n  more\n+\n# H", '> q more + # H'];
+        yield 'plus in a div of an attached list' => ["- a\n+\n* # H\n* ::: note\n+\n# h", 'a + # h'];
         yield 'plus above a region marker' => ["- a\n+\n%% #region x\nb", 'a + b'];
         yield 'plus above another number style' => ["1. +\na. b", 'b'];
         yield 'plus below text' => ["a\n+\nb", 'a + b'];
@@ -105,6 +111,15 @@ final class ColorGuardTest extends TestCase
         yield 'second tail of a definition' => ["[r]: /u \"T\"\n  \"U\"", '"U"'];
         yield 'text below a definition and a comment' => ["[r]: /u\n%% c\n  \"T\"", '"T"'];
         yield 'tail shape below a definition shape in a div' => ["::: note\n[r]: /u\n  \"T\"\n:::", '/u "T"'];
+        yield 'definition shape in an attached block' => ["- a\n+\n[r]: /u\n  \"T\"\n# H", 'a /u "T" # H'];
+        yield 'definition with a bracket in its label' => ["[a[b]: /u\n  \"T\"\n# H", '[a[b]: /u "T" # H'];
+        yield 'definition with an escaped bracket in its label' => ["[a\\]b]: /u\n  \"T\"", ''];
+        yield 'link behind percent signs in alt text' => ['![a %% b](img.png)', ''];
+        yield 'link shape over two cells' => ['| [a `]` | b](u) |', '[a b](u)'];
+        yield 'backtick in a reference label' => ['[x][a`b] and `code` and [y](u)', 'and and'];
+        yield 'comment in a reference label' => ["[t][`a` %% b]\n[x][][ %% ]", '['];
+        yield 'description shape in a quote below a blank one' => [":: T\n> \n: d", 'T : d'];
+        yield 'link shape in a braced comment' => ['[` ] ` {% ](fake) %} end](real)', ''];
         yield 'bare URL' => ['see https://a.b/c/ d/', 'see https://a.b/c/ d/'];
         yield 'extensions' => ["x :kbd[a [b]] y^[note :kbd[c]]\n\n::toc[a]{.c}", 'x a [b] y note c a'];
         yield 'extensions over two lines' => ["^[a\nb] :kbd[c {% ] %} d\ne]", 'a b c d e'];

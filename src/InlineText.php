@@ -18,6 +18,11 @@ final class InlineText
     private const string ATOM = '/\\\\[!-\/:-@\[-`{-~]|`++|(?<!\S)%%|\{%.*?%\}|<(?:[A-Za-z][A-Za-z0-9+.-]*+:[^\s<>`]*+|' . LineShape::EMAIL . ')>|[\[\]]/';
 
     /**
+     * The label behind the text of a reference, which is read literally (C2-I-076) but ends at a comment.
+     */
+    private const string REFERENCE_LABEL = '/\G\[(?!\^)(?:\\\\.|(?!(?<!\S)%%)[^\\\\\[\]\n])*+\]/';
+
+    /**
      * How many levels of links and images in link text get a view. Deeper ones count as text of the last level, which
      * keeps the views linear in the source.
      */
@@ -71,6 +76,16 @@ final class InlineText
     private ?string $bracketView = null;
 
     /**
+     * @var list<array{string, int}>
+     */
+    private array $bracedComments = [];
+
+    /**
+     * @var list<int>
+     */
+    private array $separators = [];
+
+    /**
      * `u` where the source needs it. PCRE refuses invalid UTF-8 as a whole, so patterns match its bytes.
      */
     public readonly string $modifier;
@@ -87,6 +102,7 @@ final class InlineText
             foreach ($separators as $separator) {
                 $this->read($start, $separator, $verse);
                 $this->masks[] = [$separator, "\n"];
+                $this->separators[] = $separator;
                 $start = $separator + 1;
             }
             $this->read($start, $end, $verse);
@@ -117,13 +133,17 @@ final class InlineText
     }
 
     /**
-     * The source with the brackets in code spans and comments blanked, so that none of them opens or closes a link.
+     * The source with table cells on lines of their own and the brackets in code spans and braced comments blanked, so
+     * that none of them opens or closes a link.
      */
     public function withoutHiddenBrackets(): string
     {
         if ($this->bracketView === null) {
             $view = $this->source;
-            foreach ([...$this->codes, ...$this->comments] as [$text, $offset]) {
+            foreach ($this->separators as $separator) {
+                $view[$separator] = "\n";
+            }
+            foreach ([...$this->codes, ...$this->bracedComments] as [$text, $offset]) {
                 foreach (['[', ']'] as $bracket) {
                     for ($at = strpos($text, $bracket); $at !== false; $at = strpos($text, $bracket, $at + 1)) {
                         $view[$offset + $at] = "\x01";
@@ -228,6 +248,8 @@ final class InlineText
                     $this->destinationEnds[$start + $close] = true;
                     $this->mask($start + $at, $close - $at);
                     $at = $close;
+                } elseif ($open !== null && preg_match(self::REFERENCE_LABEL, $text, $label, 0, $at) === 1) {
+                    $at += strlen($label[0]);
                 }
             } elseif ($atom[0] === '`') {
                 $run = strlen($atom);
@@ -252,6 +274,9 @@ final class InlineText
                 $this->breaks[] = [$start + $offset, $start + $at];
                 $this->mask($start + $offset, $at - $offset);
             } else {
+                if ($atom[0] === '{') {
+                    $this->bracedComments[] = [$atom, $start + $offset];
+                }
                 $this->mask($start + $offset, strlen($atom));
             }
         }
