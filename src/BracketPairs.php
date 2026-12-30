@@ -17,19 +17,23 @@ final class BracketPairs
     public static function closers(string $content): array
     {
         $stack = $closers = [];
+        $states = LineShape::states($content);
         $joined = LineShape::joinedLines($content);
         $length = strlen($content);
         $end = $comment = -1;
         $runs = $next = [];
-        preg_match_all('/`++/', $content, $found, PREG_OFFSET_CAPTURE);
-        foreach ($found[0] as [$value, $offset]) {
-            $runs[strlen($value)][] = $offset;
-        }
         for ($i = 0; $i < $length; $i++) {
-            $i += strcspn($content, '\\`{[]', $i);
+            $i += strcspn($content, '\\`{%[]', $i);
             if ($i > $end) {
-                $stack = [];
+                $stack = $next = [];
+                $newline = $i === 0 ? false : strrpos($content, "\n", $i - $length - 1);
                 $end = self::contentEnd($content, $i, $joined);
+                if ($states[$newline === false ? 0 : $newline + 1]['opaque']) {
+                    $i = $end;
+
+                    continue;
+                }
+                $runs = self::backtickRuns(substr($content, $i, $end - $i), $i);
             }
             $char = $content[$i] ?? '';
             if ($char === '\\') {
@@ -47,6 +51,8 @@ final class BracketPairs
                     $comment = strpos($content, '%}', $i + 2) ?: $length;
                 }
                 $i = $comment < $end ? $comment + 1 : $i + 1;
+            } elseif ($char === '%' && preg_match('/\G(?<!\S)%%[^\n]*/', $content, $line, 0, $i) === 1) {
+                $i += strlen($line[0]) - 1;
             } elseif ($char === '[') {
                 $stack[] = $i;
             } elseif ($char === ']' && $stack !== []) {
@@ -55,6 +61,20 @@ final class BracketPairs
         }
 
         return $closers;
+    }
+
+    /**
+     * @return array<int, list<int>>
+     */
+    private static function backtickRuns(string $text, int $start): array
+    {
+        $runs = [];
+        preg_match_all('/`++/', $text, $found, PREG_OFFSET_CAPTURE);
+        foreach ($found[0] as [$run, $at]) {
+            $runs[strlen($run)][] = $start + $at;
+        }
+
+        return $runs;
     }
 
     /**

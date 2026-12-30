@@ -229,8 +229,13 @@ final class LineShape
      *
      * @var string
      */
-    public const INCLUDE = '\\{\\{ +(?:"(?:[^"\\\\\n]|\\\\[^\n])++"|“(?:(?!”)[^\n])++”|(?:(?!“)[^ #@}"\n])++)'
+    public const INCLUDE = '\\{\\{ +' . self::INCLUDE_PATH
         . '(?: *+' . self::INCLUDE_OPTION . ')*+(?: *+#[A-Za-z0-9_][A-Za-z0-9_-]*+(?: *+' . self::INCLUDE_OPTION . ')*+)? +\\}\\}';
+
+    /**
+     * @var string
+     */
+    private const INCLUDE_PATH = '(?:"(?:[^"\\\\\n]|\\\\[^\n])++"|“(?:(?!”)[^\n])++”|(?:(?!“)[^ #@}"\n])++)';
 
     /**
      * @var string
@@ -240,7 +245,12 @@ final class LineShape
     /**
      * @var string
      */
-    private const CODE_INCLUDE = '(?=[^\n]* @code(?::(?:[-\w+#.\/]+|"[-\w+#.\/]+"|\'[-\w+#.\/]+\'))?[ @#])' . self::INCLUDE;
+    private const COMMENT_OR_ATTRIBUTES = '/^[ \t]*(?:%%(?!%).*|(?:' . self::ATTRIBUTE_BLOCK . ')+[ \t]*\r?)$/';
+
+    /**
+     * @var string
+     */
+    private const CODE_INCLUDE = '(?=\{\{ +' . self::INCLUDE_PATH . '(?: *(?:' . self::INCLUDE_OPTION . '|#[A-Za-z0-9_][A-Za-z0-9_-]*))*? *@code(?::(?:[-\w+#.\/]+|"[-\w+#.\/]+"|\'[-\w+#.\/]+\'))?[ @#])' . self::INCLUDE;
 
     /**
      * Block shapes that never open a paragraph, so the line below them is no lazy line.
@@ -419,6 +429,10 @@ final class LineShape
      * The marker of the list, or `>` for a quote, that hosts the block a plus attached, while lines may belong to it.
      */
     private string $region = '';
+
+    private int $regionDivs = 0;
+
+    private bool $targetSeen = false;
 
     private string $listMarker = '-';
 
@@ -743,7 +757,7 @@ final class LineShape
         $lines = explode("\n", $content);
         $target = false;
         foreach ($lines as $row => $line) {
-            if (trim($line) === '' || ($this->region !== '' && !$target && !$this->plus && self::siblings($this->region, $line))) {
+            if (trim($line) === '' || ($this->region !== '' && $this->targetSeen && $this->endsRegion($line))) {
                 $this->region = '';
             }
             $this->plus = $row > 0 && !$target && !$this->plus && str_starts_with($line, '+') && preg_match('/^\+[ \t]*\r?$/', $line) === 1 && self::attaches($lines, $row);
@@ -754,11 +768,26 @@ final class LineShape
             $target = $this->region === '' && str_ends_with(rtrim($line), '+') && $this->markerPlusAttaches($lines, $row, $offset);
             if ($target) {
                 $this->region = $this->listMarker;
+                $this->regionDivs = $this->divs;
                 $this->plusMarks[] = $offset + strlen(rtrim($line)) - 1;
                 $this->open = false;
             }
+            $isPlus = $target || $this->plus;
+            $this->targetSeen = !$isPlus && ($this->targetSeen || preg_match(self::COMMENT_OR_ATTRIBUTES, $line) !== 1);
             $offset += strlen($line) + 1;
         }
+    }
+
+    /**
+     * Whether a line below the first one of an attached block is none of its lines (C2-B-248 to C2-B-250).
+     */
+    private function endsRegion(string $line): bool
+    {
+        if ($this->fences->isOpen() || $this->divs > $this->regionDivs) {
+            return false;
+        }
+
+        return self::siblings($this->region, $line) || (!$this->open && !$this->pendingAttributes && preg_match('/^(?:[ \t+|^]|%%)/', $line) !== 1);
     }
 
     /**
@@ -811,7 +840,7 @@ final class LineShape
         if (preg_match(self::ITEM_WITH_CONTENT, $next) !== 1) {
             return false;
         }
-        $kind = static fn (string $marker): string => (string)preg_replace(['/[0-9]+/', '/[a-z]+/', '/[A-Z]+/'], ['1', 'a', 'A'], substr($marker, 0, strcspn($marker, '{ ')));
+        $kind = static fn (string $marker): string => (string)preg_replace(['/[0-9]+/', '/[a-z]+/', '/[A-Z]+/'], ['1', 'a', 'A'], str_starts_with($marker, '.') ? '1.' : substr($marker, 0, strcspn($marker, '{ ')));
 
         return $kind($line) === $kind($next);
     }
@@ -868,6 +897,7 @@ final class LineShape
         if (!$inside && $this->plus && $this->hostsPlus()) {
             // C2-B-245: it reads as a blank line.
             $this->region = $this->itemColumn !== null || $this->region !== '' ? $this->listMarker : '>';
+            $this->regionDivs = $this->divs;
             $this->plusMarks[] = $offset;
             $this->lines[$offset] = ['lazy' => false, 'lineBlock' => false, 'inDiv' => $this->divs > 0, 'belowId' => false, 'meta' => false, 'opaque' => false, 'continues' => false];
             $this->open = $this->captionable = false;

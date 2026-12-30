@@ -41,9 +41,9 @@ final readonly class CarveInlineDirectivePattern implements Pattern
     public function match(string $content): array
     {
         preg_match_all($this->getPattern(), $content, $candidates, PREG_OFFSET_CAPTURE);
-        $closers = BracketPairs::closers($content);
+        $closers = $candidates['match'] === [] ? [] : BracketPairs::closers($content);
         $matches = [];
-        foreach ($candidates['match'] ?? [] as [$value, $offset]) {
+        foreach ($candidates['match'] as [$value, $offset]) {
             $close = $closers[$offset + strlen($value) - 1] ?? null;
             if ($close !== null) {
                 $matches[] = [$value, $offset];

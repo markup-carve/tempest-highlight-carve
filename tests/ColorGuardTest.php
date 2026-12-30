@@ -45,6 +45,10 @@ final class ColorGuardTest extends TestCase
         yield 'plus as the target of a plus' => ["- +\n+", '+'];
         yield 'plus in an attached paragraph' => ["- a\n+\n> b\n+\nc", 'a b + c'];
         yield 'plus below an attached heading' => ["- a\n+\n# H\n+\nc", 'a c'];
+        yield 'plus below a second heading' => ["- a\n+\n# H\n# I\n+\nc", 'a + c'];
+        yield 'plus below another list' => ["- a\n+\n# H\n* b\n+\nc", 'a b c'];
+        yield 'plus in an attached paragraph below a comment' => ["- a\n+\n%% c\n> b\n+\nc", 'a b + c'];
+        yield 'plus above an automatic number' => ["1. +\n. b", '+ b'];
         yield 'plus below a sibling' => ["- a\n+\n> b\n- c\n+\nd", 'a b c d'];
         yield 'plus in a div' => ["- a\n  ::: note\n  b\n+\nc\n  :::", 'a b + c'];
         yield 'plus above a region marker' => ["- a\n+\n%% #region x\nb", 'a + b'];
@@ -68,7 +72,8 @@ final class ColorGuardTest extends TestCase
         yield 'caption' => ["![a](b)\n^ cap", 'cap'];
         yield 'caption of an image with parentheses' => ["![a](b(c).png)\n^ cap", 'cap'];
         yield 'caption shape below text' => ["![a](b c)\n^ cap\n\n![][]\n^ cap", '![a](b c) ^ cap ![][] ^ cap'];
-        yield 'caption of code' => ["{{ a.php @code:php }}\n^ cap", 'cap'];
+        yield 'caption of code' => ["{{ a.php @code:php }}\n^ cap\n\n{{ a@code:php }}\n^ cap", 'cap cap'];
+        yield 'caret below an include' => ["{{ \"a @code b\" }}\n^ cap", '^ cap'];
         yield 'caption of a quote in an item' => ["- > a\n  ^ cap", 'a cap'];
         yield 'captions in items' => ["- ![a](b)\n  ^ cap\n- | a |\n  ^ cap\n- ![a][r]\n  ^ cap", 'cap a cap cap'];
         yield 'caption behind a tab' => ["| a |\n^ \tcap", 'a cap'];
@@ -85,6 +90,7 @@ final class ColorGuardTest extends TestCase
         yield 'bare URL' => ['see https://a.b/c/ d/', 'see https://a.b/c/ d/'];
         yield 'extensions' => ["x :kbd[a [b]] y^[note :kbd[c]]\n\n::toc[a]{.c}", 'x a [b] y note c a'];
         yield 'extensions over two lines' => ["^[a\nb] :kbd[c {% ] %} d\ne]", 'a b c d e'];
+        yield 'brackets in a trailing comment' => ["a %% ^[b\nc ^[d] e]", 'a c d e]'];
         yield 'note shapes' => ['x \^[a] ^[b ^[c] d] ^[e', 'x [a] b ^[c] d ^[e'];
         yield 'definition shapes' => ["::: note\n[r]: /u {.c}\n:::\n\n[r]: /u  {.c}", '/u {.c} /u {.c}'];
         yield 'typography' => ['a -- b --- c ... d --> e <= f != g (tm) h +- i', 'a b c d e f g h i'];
