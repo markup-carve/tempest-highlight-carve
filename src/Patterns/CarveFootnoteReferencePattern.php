@@ -29,12 +29,18 @@ final readonly class CarveFootnoteReferencePattern implements Pattern
      */
     public function match(string $content): array
     {
-        preg_match_all('/' . $this->getPattern() . '/', $content, $found, PREG_OFFSET_CAPTURE);
-        $matches = $found['match'];
+        preg_match_all('/\\\\.(*SKIP)(*F)|' . $this->getPattern() . '/', $content, $found, PREG_OFFSET_CAPTURE);
         $closers = str_contains($content, '^[') ? BracketPairs::closers($content) : [];
+        $matches = [];
+        $noteEnd = -1;
         foreach ($found['match'] as [$value, $offset]) {
-            if ($value === '^[' && isset($closers[$offset + 1])) {
-                $matches[] = [']', $closers[$offset + 1]];
+            if ($value !== '^[') {
+                $matches[] = [$value, $offset];
+            } elseif ($offset > $noteEnd && isset($closers[$offset + 1])) {
+                // C2-I-089: a note holds no other note.
+                $noteEnd = $closers[$offset + 1];
+                $matches[] = [$value, $offset];
+                $matches[] = [']', $noteEnd];
             }
         }
 

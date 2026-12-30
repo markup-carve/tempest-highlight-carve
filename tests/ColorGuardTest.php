@@ -43,6 +43,12 @@ final class ColorGuardTest extends TestCase
         yield 'plus on a task line' => ["- [ ] +\nb", 'b'];
         yield 'plus before a sibling' => ["- +\n- b", '+ b'];
         yield 'plus as the target of a plus' => ["- +\n+", '+'];
+        yield 'plus in an attached paragraph' => ["- a\n+\n> b\n+\nc", 'a b + c'];
+        yield 'plus below an attached heading' => ["- a\n+\n# H\n+\nc", 'a c'];
+        yield 'plus below a sibling' => ["- a\n+\n> b\n- c\n+\nd", 'a b c d'];
+        yield 'plus in a div' => ["- a\n  ::: note\n  b\n+\nc\n  :::", 'a b + c'];
+        yield 'plus above a region marker' => ["- a\n+\n%% #region x\nb", 'a + b'];
+        yield 'plus above another number style' => ["1. +\na. b", 'b'];
         yield 'plus below text' => ["a\n+\nb", 'a + b'];
         yield 'plus above a blank line' => ["- a\n+\n\nb", 'a + b'];
         yield 'table' => ["|= A |={>}{.c} B |\n| a |{>}{.c} b |{.d} e |\n+ c | d |", 'A B a b e c d'];
@@ -53,8 +59,16 @@ final class ColorGuardTest extends TestCase
         yield 'span marks that join nothing' => ["| < | ^ |\n\n| a | < |\n| ^ | b |", '< ^ a ^ b'];
         yield 'row span below the head' => ["|= a |\n| ^ |", 'a ^'];
         yield 'row span in a declared head' => ["{header-rows=2}\n|= a |\n| ^ |", 'a'];
+        yield 'row span into a declared body' => ["{body-rows=\"1,1\"}\n| a |\n| ^ |", 'a ^'];
+        yield 'row span below a quoted key' => ["{title=\"a header-rows=1 b\"}\n| a |\n| ^ |", 'a'];
+        yield 'row span below a cell of a plus row' => ["| a |\n+ b | c |\n| ^ | ^ |", 'a b c'];
+        yield 'row span in a second table' => ["{header-rows=1}\n|= a |\n{.x}\n| b |\n| ^ |", 'a b'];
+        yield 'plus row with attributes' => ["| a |\n+ b |{.r}\n| ^ |", 'a + b |{.r} ^'];
         yield 'row span into a declared foot' => ["{footer-rows}\n| a |\n| ^ |", 'a ^'];
         yield 'caption' => ["![a](b)\n^ cap", 'cap'];
+        yield 'caption of an image with parentheses' => ["![a](b(c).png)\n^ cap", 'cap'];
+        yield 'caption shape below text' => ["![a](b c)\n^ cap\n\n![][]\n^ cap", '![a](b c) ^ cap ![][] ^ cap'];
+        yield 'caption of code' => ["{{ a.php @code:php }}\n^ cap", 'cap'];
         yield 'caption of a quote in an item' => ["- > a\n  ^ cap", 'a cap'];
         yield 'captions in items' => ["- ![a](b)\n  ^ cap\n- | a |\n  ^ cap\n- ![a][r]\n  ^ cap", 'cap a cap cap'];
         yield 'caption behind a tab' => ["| a |\n^ \tcap", 'a cap'];
@@ -70,6 +84,9 @@ final class ColorGuardTest extends TestCase
         yield 'emphasis marks in a definition' => ["[r]: /u/ '*T*' {.c}", ''];
         yield 'bare URL' => ['see https://a.b/c/ d/', 'see https://a.b/c/ d/'];
         yield 'extensions' => ["x :kbd[a [b]] y^[note :kbd[c]]\n\n::toc[a]{.c}", 'x a [b] y note c a'];
+        yield 'extensions over two lines' => ["^[a\nb] :kbd[c {% ] %} d\ne]", 'a b c d e'];
+        yield 'note shapes' => ['x \^[a] ^[b ^[c] d] ^[e', 'x [a] b ^[c] d ^[e'];
+        yield 'definition shapes' => ["::: note\n[r]: /u {.c}\n:::\n\n[r]: /u  {.c}", '/u {.c} /u {.c}'];
         yield 'typography' => ['a -- b --- c ... d --> e <= f != g (tm) h +- i', 'a b c d e f g h i'];
     }
 

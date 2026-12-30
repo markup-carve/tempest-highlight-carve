@@ -238,6 +238,11 @@ final class LineShape
     private const INCLUDE_OPTION = '@[A-Za-z_][A-Za-z0-9_-]*+(?::(?:"(?:[^"\\\\\n]|\\\\[^\n])*+"|\'(?:[^\'\\\\\n]|\\\\[^\n])*+\'|(?!["\'])[^@} \t\n]++))?';
 
     /**
+     * @var string
+     */
+    private const CODE_INCLUDE = '(?=[^\n]* @code(?::(?:[-\w+#.\/]+|"[-\w+#.\/]+"|\'[-\w+#.\/]+\'))?[ @#])' . self::INCLUDE;
+
+    /**
      * Block shapes that never open a paragraph, so the line below them is no lazy line.
      *
      * @var list<string>
@@ -253,11 +258,11 @@ final class LineShape
     ];
 
     /**
-     * An image line or a display math line (C2-B-197, C2-B-198).
+     * An image line, a display math line or an include of code (C2-B-147, C2-B-197, C2-B-198).
      *
      * @var string
      */
-    private const CAPTIONED_LINE = '/^[ \t]*(?:!\[[^\]\n]*\](?:\([^)\n]*\)|\[[^\]\n]*\])|\$\$(`++)[^`\n]+\1)(?:' . self::ATTRIBUTE_BLOCK . ')*[ \t]*\r?$/';
+    private const CAPTIONED_LINE = '/^[ \t]*(?:!(?!\[\s*\]\[\s*\])\[[^\]\n]*\](?:\((?<target>(?:[^()\s\\\\]++|\\\\.|\((?&target)\))*+)(?: (?:"(?:[^"\\\\]++|\\\\.)*+"|\'(?:[^\'\\\\]++|\\\\.)*+\') *)?\)|\[[^\]\n]*\])|\$\$(?<run>`++)[^`\n]+\k<run>|' . self::CODE_INCLUDE . ')(?:' . self::ATTRIBUTE_BLOCK . ')*[ \t]*\r?$/';
 
     // Whole expressions: a constant is joined once, not once per line.
 
@@ -411,6 +416,15 @@ final class LineShape
     private array $plusMarks = [];
 
     /**
+     * The marker of the list, or `>` for a quote, that hosts the block a plus attached, while lines may belong to it.
+     */
+    private string $region = '';
+
+    private string $listMarker = '-';
+
+    private int $itemDivs = 0;
+
+    /**
      * @var list<int>
      */
     private array $captionMarks = [];
@@ -423,9 +437,9 @@ final class LineShape
     private array $descriptionLines = [];
 
     /**
-     * The rows of each table, continuation rows left out, and the attribute lines above it.
+     * The rows of each table, a continuation row as the number of its cells, and the attribute lines above it.
      *
-     * @var list<array{attributes: string, rows: list<list<int>>}>
+     * @var list<array{attributes: string, rows: list<list<int>|int>}>
      */
     private array $tables = [];
 
@@ -476,6 +490,13 @@ final class LineShape
      * @var array<int, int>
      */
     private array $quotePrefixes = [];
+
+    /**
+     * The lines that go on with the inline content above them, by offset.
+     *
+     * @var array<int, true>
+     */
+    private array $joinedLines = [];
 
     private bool $inlineOpen = false;
 
@@ -649,11 +670,19 @@ final class LineShape
     }
 
     /**
-     * @return list<array{attributes: string, rows: list<list<int>>}>
+     * @return list<array{attributes: string, rows: list<list<int>|int>}>
      */
     public static function tables(string $content): array
     {
         return self::scan($content)->tables;
+    }
+
+    /**
+     * @return array<int, true>
+     */
+    public static function joinedLines(string $content): array
+    {
+        return self::scan($content)->joinedLines;
     }
 
     /**
@@ -714,10 +743,17 @@ final class LineShape
         $lines = explode("\n", $content);
         $target = false;
         foreach ($lines as $row => $line) {
+            if (trim($line) === '' || ($this->region !== '' && !$target && !$this->plus && self::siblings($this->region, $line))) {
+                $this->region = '';
+            }
             $this->plus = $row > 0 && !$target && !$this->plus && str_starts_with($line, '+') && preg_match('/^\+[ \t]*\r?$/', $line) === 1 && self::attaches($lines, $row);
             $this->readLine($line, $row, $offset);
-            $target = str_ends_with(rtrim($line), '+') && $this->markerPlusAttaches($lines, $row, $offset);
+            if ($this->region === '' && preg_match('/^' . self::ITEM_MARKER . '/', $line, $item) === 1) {
+                $this->listMarker = $item[0];
+            }
+            $target = $this->region === '' && str_ends_with(rtrim($line), '+') && $this->markerPlusAttaches($lines, $row, $offset);
             if ($target) {
+                $this->region = $this->listMarker;
                 $this->plusMarks[] = $offset + strlen(rtrim($line)) - 1;
                 $this->open = false;
             }
@@ -740,7 +776,7 @@ final class LineShape
             $next = $lines[++$row] ?? '';
         } while (preg_match('/^[ \t]*%%(?!%|[ \t]*#(?:end)?region\b)/', $next) === 1);
 
-        return $next !== '' && !ctype_space($next[0]);
+        return $next !== '' && !ctype_space($next[0]) && preg_match('/^%%(?!%)/', $next) !== 1;
     }
 
     /**
@@ -767,16 +803,30 @@ final class LineShape
     }
 
     /**
-     * Whether two lines start with markers of one list: the same bullet, or numbers with the same delimiter.
+     * Whether two lines start with markers of one list: the same bullet, or the same number style and delimiter
+     * (C2-B-049).
      */
     private static function siblings(string $line, string $next): bool
     {
-        if (preg_match('/^' . self::ITEM_MARKER . '/', $next) !== 1) {
+        if (preg_match(self::ITEM_WITH_CONTENT, $next) !== 1) {
             return false;
         }
-        $kind = static fn (string $marker): string => $marker[strcspn($marker, '-*.)')];
+        $kind = static fn (string $marker): string => (string)preg_replace(['/[0-9]+/', '/[a-z]+/', '/[A-Z]+/'], ['1', 'a', 'A'], substr($marker, 0, strcspn($marker, '{ ')));
 
         return $kind($line) === $kind($next);
+    }
+
+    /**
+     * Whether an item or quote is the innermost container above (C2-B-242). What a plus attached holds the next one as
+     * text while its paragraph is open (C2-B-246).
+     */
+    private function hostsPlus(): bool
+    {
+        if ($this->region !== '') {
+            return !$this->open && !$this->pendingAttributes;
+        }
+
+        return ($this->itemColumn !== null && !$this->footnote && $this->divs <= $this->itemDivs) || $this->quotesAbove > 0 || ($this->open && $this->quotes > 0);
     }
 
     private function readLine(string $line, int $row, int $offset): void
@@ -815,8 +865,9 @@ final class LineShape
 
             return;
         }
-        if (!$inside && $this->plus && (($this->itemColumn !== null && !$this->footnote) || $this->quotesAbove > 0 || ($this->open && $this->quotes > 0))) {
+        if (!$inside && $this->plus && $this->hostsPlus()) {
             // C2-B-245: it reads as a blank line.
+            $this->region = $this->itemColumn !== null || $this->region !== '' ? $this->listMarker : '>';
             $this->plusMarks[] = $offset;
             $this->lines[$offset] = ['lazy' => false, 'lineBlock' => false, 'inDiv' => $this->divs > 0, 'belowId' => false, 'meta' => false, 'opaque' => false, 'continues' => false];
             $this->open = $this->captionable = false;
@@ -884,7 +935,7 @@ final class LineShape
             }
             $this->trackDiv($line, $body, $owner);
             $this->separators = TableRow::separators($body);
-            $row = $this->separators !== null || ($rowAbove && preg_match('/^([ \t]*)\+(.*)$/s', $body, $plus) === 1 && TableRow::separators($plus[1] . '|' . $plus[2]) !== null);
+            $row = $this->separators !== null || ($rowAbove && TableRow::separators(self::continuationRow($body)) !== null);
             if (!$this->open && $this->outsideQuotedItem($line, $depth)) {
                 $this->inFootnote = false;
             }
@@ -915,6 +966,7 @@ final class LineShape
         $comment = !$inside && str_contains($line, '%%') && preg_match('/^((?:[ \t]*> )*+)[ \t]*%%/', $line, $marks) === 1
             && (!$this->inlineOpen || !$state['lazy'] || substr_count($marks[1], '>') <= $this->quotes);
         if ($this->inlineOpen && !$inside && !$comment && $state['lazy'] && ($state['continues'] || $this->open)) {
+            $this->joinedLines[$offset] = true;
             $at = $depth = 0;
             while ($depth++ < $this->quotes && preg_match('/\G[ \t]*>[ \t]?/', $line, $quote, 0, $at) === 1) {
                 $at += strlen($quote[0]);
@@ -943,10 +995,7 @@ final class LineShape
     {
         $start = $line[$bom] === '|' ? $bom : $this->rowStart($line);
         $row = substr($line, $start);
-        if ($rowAbove && preg_match('/^[ \t]*\+/', $row, $plus) === 1) {
-            $row = substr_replace($row, '|', strlen($plus[0]) - 1, 1);
-        }
-        $separators = $line[$bom] === '|' ? $this->separators : TableRow::separators($row);
+        $separators = $line[$bom] === '|' ? $this->separators : TableRow::separators($rowAbove ? self::continuationRow($row) : $row);
         // A footnote definition opens only at the start of a line.
         if ($separators === null || preg_match('/\S[ \t]+\[\^[^\]\n]+\]:[ \t]/', (string)preg_replace('/' . self::ATTRIBUTE_BLOCK . '/', '', substr($line, 0, $start))) === 1) {
             return;
@@ -964,9 +1013,18 @@ final class LineShape
         }
         if (!$rowAbove) {
             $this->tables[] = ['attributes' => $this->tableAttributes, 'rows' => [$this->rows[$offset]]];
-        } elseif ($line[$start + $separators[0]] === '|') {
-            $this->tables[count($this->tables) - 1]['rows'][] = $this->rows[$offset];
+            $this->tableAttributes = '';
+        } else {
+            $this->tables[count($this->tables) - 1]['rows'][] = $line[$start + $separators[0]] === '|' ? $this->rows[$offset] : count($separators) - 1;
         }
+    }
+
+    /**
+     * A `+` row (C2-B-175) as the row its cells are read from. Any other line is returned as it is.
+     */
+    private static function continuationRow(string $row): string
+    {
+        return (string)preg_replace('/^([ \t]*)\+(?=.*\|[ \t]*\r?$)/', '$1|', $row);
     }
 
     /**
@@ -1000,7 +1058,7 @@ final class LineShape
         $captionable = $first === '^' && (($this->captionable && $depth === $this->quotesAbove) || $depth < $this->quotesAbove);
         $figure = !$text && $this->closesCaptionableDiv($line);
         $this->captionable = $figure || $row
-            || (!$lazy && strpbrk($line, '!$') !== false && preg_match(self::CAPTIONED_LINE, (string)preg_replace(self::DESCRIPTION, '', $line)) === 1);
+            || (!$lazy && strpbrk($line, '!$@') !== false && preg_match(self::CAPTIONED_LINE, (string)preg_replace(self::DESCRIPTION, '', $line)) === 1);
         $this->quotesAbove = max($depth, $this->open ? $this->quotes : self::quoteMarks($line));
         $found = !$lazy && (str_contains($line, ':: ') || str_contains($line, '^ ')) && preg_match(self::LABEL, $line, $label) === 1;
         $this->captionPrefix = $found && !isset($label['term']) && $captionable ? strlen($label[1]) : null;
@@ -1290,6 +1348,7 @@ final class LineShape
             $this->inFootnote = $label || ($column > 0 && $this->itemColumn !== null && $this->inFootnote);
             $this->footnote = $label && preg_match('/^[^\]]++\]: +(?:> *)*$/', $prefix) === 1;
             $this->itemColumn = $column;
+            $this->itemDivs = $this->divs;
             $this->itemDepth = $depth;
             $this->quotes += substr_count(self::blank($prefix), '>');
         } elseif ($depth < $this->itemDepth || ($depth === $this->itemDepth && strspn($body, " \t") <= $this->itemColumn)) {

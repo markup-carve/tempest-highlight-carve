@@ -25,7 +25,7 @@ final readonly class CarveImagePattern implements Pattern
 
     public function getPattern(): string
     {
-        return '/' . LinkDestination::ESCAPED . '|(?<match>!\\[[^\\]\\n]*\\](?:\\[[^\\]\\n]*\\]|(?<open>\\()))/';
+        return '/' . LinkDestination::ESCAPED . '|(?<match>!\\[[^\\]\\n]*\\](?:(?!(?<=!\\[\\]|!\\[ \\])\\[\\s*\\])\\[[^\\]\\n]*\\]|(?<open>\\()))/';
     }
 
     /**

@@ -18,11 +18,17 @@ final class TableSpans
     {
         $marks = [];
         foreach (LineShape::tables($content) as ['attributes' => $attributes, 'rows' => $separators]) {
-            $rows = array_map(static fn (array $row): array => self::cells($content, $row), $separators);
-            $groups = self::groups($rows, $attributes);
+            $rows = array_map(static fn (array|int $row): array|int => is_int($row) ? $row : self::cells($content, $row), $separators);
+            $groups = self::groups($rows, self::values($attributes));
             $above = [];
-            foreach ($rows as $index => $cells) {
-                [$above, $found] = self::place($cells, isset($groups[$index]) ? [] : $above);
+            $index = 0;
+            foreach ($rows as $cells) {
+                if (is_int($cells)) {
+                    $above = self::extend($above, $cells);
+
+                    continue;
+                }
+                [$above, $found] = self::place($cells, isset($groups[$index++]) ? [] : $above);
                 array_push($marks, ...array_values($found));
             }
         }
@@ -80,46 +86,115 @@ final class TableSpans
     }
 
     /**
-     * The rows that start a body or foot, as keys. `body-rows` is not read: it takes a list of counts.
+     * The row above with the cells that a continuation row adds past its last column (C2-B-176).
      *
-     * @param list<list<array{header: bool, mark: string, at: int}>> $rows
-     * @param string $attributes
+     * @param array<int, array{start: int, width: int, above: bool}> $row
+     * @param int $width
+     *
+     * @return array<int, array{start: int, width: int, above: bool}>
+     */
+    private static function extend(array $row, int $width): array
+    {
+        for ($column = count($row); $column < $width; $column++) {
+            $row[$column] = ['start' => $column, 'width' => 1, 'above' => false];
+        }
+
+        return $row;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private static function values(string $attributes): array
+    {
+        $values = [];
+        preg_match_all('/' . LineShape::ATTRIBUTE_PART . '/', $attributes, $parts);
+        foreach ($parts[0] as $part) {
+            [$key, $value] = explode('=', $part, 2) + [1 => ''];
+            $values[$key] = trim($value, '"\'');
+        }
+
+        return $values;
+    }
+
+    /**
+     * The rows that start a body or foot, as keys (C2-B-174, C2-B-210).
+     *
+     * @param list<list<array{header: bool, mark: string, at: int}>|int> $rows
+     * @param array<string, string> $values
      *
      * @return array<int, true>
      */
-    private static function groups(array $rows, string $attributes): array
+    private static function groups(array $rows, array $values): array
     {
-        $total = count($rows);
-        $head = min($total, self::count($attributes, 'header') ?? self::headRows($rows));
+        $total = count(array_filter($rows, is_array(...)));
+        $head = min($total, self::count($values['header-rows'] ?? null) ?? self::headRows($rows));
+        $foot = min(self::count($values['footer-rows'] ?? null) ?? 0, $total - $head);
 
-        return [$head => true, $total - min(self::count($attributes, 'footer') ?? 0, $total - $head) => true];
+        return [$head => true, $total - $foot => true] + self::bodies($values, $head, $total - $head - $foot);
     }
 
-    private static function count(string $attributes, string $group): ?int
+    private static function count(?string $value): ?int
     {
-        if (preg_match('/[{ ]' . $group . '-rows(?:=(["\']?)([0-9]*)\1)?(?=[ }])/', $attributes, $match) !== 1) {
-            return null;
+        return $value === null || ($value !== '' && !ctype_digit($value)) ? null : (int)($value === '' ? 1 : $value);
+    }
+
+    /**
+     * The rows that start a declared body. Counts that do not add up to `$rows` declare none.
+     *
+     * @param array<string, string> $values
+     * @param int $start
+     * @param int $rows
+     *
+     * @return array<int, true>
+     */
+    private static function bodies(array $values, int $start, int $rows): array
+    {
+        $counts = self::counts($values['body-rows'] ?? '');
+        $headers = isset($values['body-header-rows']) ? self::counts($values['body-header-rows']) : array_fill(0, count($counts), 0);
+        if ($counts === [] || count($headers) !== count($counts) || array_sum($counts) + array_sum($headers) !== $rows) {
+            return [];
+        }
+        $starts = [];
+        foreach ($counts as $body => $count) {
+            $starts[$start] = true;
+            $start += $count + $headers[$body];
         }
 
-        return ($match[2] ?? '') === '' ? 1 : (int)$match[2];
+        return $starts;
+    }
+
+    /**
+     * @return list<int>
+     */
+    private static function counts(string $list): array
+    {
+        return preg_match('/^ *[0-9]+ *(?:, *[0-9]+ *)*$/', $list) === 1 ? array_map(intval(...), explode(',', $list)) : [];
     }
 
     /**
      * The leading rows with a header cell and no data cell (C2-B-178).
      *
-     * @param list<list<array{header: bool, mark: string, at: int}>> $rows
+     * @param list<list<array{header: bool, mark: string, at: int}>|int> $rows
      */
     private static function headRows(array $rows): int
     {
         $above = [];
-        foreach ($rows as $index => $cells) {
+        $head = 0;
+        foreach ($rows as $cells) {
+            if (is_int($cells)) {
+                $above = self::extend($above, $cells);
+
+                continue;
+            }
             [$above, $marks] = self::place($cells, $above);
             $data = array_filter($cells, static fn (array $cell, int $column): bool => !$cell['header'] && !isset($marks[$column]), ARRAY_FILTER_USE_BOTH);
             if ($data !== [] || !in_array(true, array_column($cells, 'header'), true)) {
-                return $index;
+                break;
             }
+            $head++;
         }
 
-        return count($rows);
+        return $head;
     }
 }

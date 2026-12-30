@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace MarkupCarve\TempestHighlight;
 
 /**
- * The brackets that pair on one line, outside escapes and code spans.
+ * The brackets that pair in one inline content, outside escapes, code spans and comments.
  */
 final class BracketPairs
 {
@@ -16,35 +16,37 @@ final class BracketPairs
      */
     public static function closers(string $content): array
     {
-        $stack = [];
-        $closers = [];
+        $stack = $closers = [];
+        $joined = LineShape::joinedLines($content);
         $length = strlen($content);
+        $end = $comment = -1;
+        $runs = $next = [];
+        preg_match_all('/`++/', $content, $found, PREG_OFFSET_CAPTURE);
+        foreach ($found[0] as [$value, $offset]) {
+            $runs[strlen($value)][] = $offset;
+        }
         for ($i = 0; $i < $length; $i++) {
-            $i += strcspn($content, "\\`\n[]", $i);
+            $i += strcspn($content, '\\`{[]', $i);
+            if ($i > $end) {
+                $stack = [];
+                $end = self::contentEnd($content, $i, $joined);
+            }
             $char = $content[$i] ?? '';
-            if ($char === '\\' && $i + 1 < $length && $content[$i + 1] !== "\n") {
+            if ($char === '\\') {
                 $i++;
             } elseif ($char === '`') {
                 $run = strspn($content, '`', $i);
-                $needle = str_repeat('`', $run);
-                $next = $i + $run;
-                $lineEnd = strpos($content, "\n", $next);
-                $lineEnd = $lineEnd === false ? $length : $lineEnd;
-                while (($close = strpos($content, $needle, $next)) !== false && $close < $lineEnd) {
-                    $after = $close + $run;
-                    if (
-                        ($close === 0 || $content[$close - 1] !== '`')
-                        && ($after >= $length || $content[$after] !== '`')
-                    ) {
-                        $i = $after - 1;
-
-                        continue 2;
-                    }
-                    $next = $after;
+                $next[$run] ??= 0;
+                while (($runs[$run][$next[$run]] ?? $length) <= $i) {
+                    $next[$run]++;
                 }
-                $i += $run - 1;
-            } elseif ($char === "\n") {
-                $stack = [];
+                $close = $runs[$run][$next[$run]] ?? $length;
+                $i = ($close < $end ? $close : $i) + $run - 1;
+            } elseif ($char === '{' && ($content[$i + 1] ?? '') === '%') {
+                if ($comment < $i + 2) {
+                    $comment = strpos($content, '%}', $i + 2) ?: $length;
+                }
+                $i = $comment < $end ? $comment + 1 : $i + 1;
             } elseif ($char === '[') {
                 $stack[] = $i;
             } elseif ($char === ']' && $stack !== []) {
@@ -53,5 +55,22 @@ final class BracketPairs
         }
 
         return $closers;
+    }
+
+    /**
+     * The end of the inline content that holds the byte at `$at`.
+     *
+     * @param string $content
+     * @param int $at
+     * @param array<int, true> $joined
+     */
+    private static function contentEnd(string $content, int $at, array $joined): int
+    {
+        do {
+            $end = strpos($content, "\n", min($at, strlen($content)));
+            $at = (int)$end + 1;
+        } while ($end !== false && isset($joined[$at]));
+
+        return $end === false ? strlen($content) : $end;
     }
 }
