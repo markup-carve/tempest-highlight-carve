@@ -64,6 +64,7 @@ final class CarveLanguageTest extends TestCase
         yield 'list marker below a quoted abbreviation is lazy' => ["> *[A]: text\n- item", 'hl-property">-', false];
         yield 'item below an abbreviation shape in an item' => ["- one\n  *[A]: text\n- two", 'hl-property">-</span> two', true];
         yield 'item below a link definition shape in an item' => ["- one\n  [r]: /url\n- two", 'hl-property">-</span> two', true];
+        yield 'heading below the title of a definition' => ["[r]: /u\n  \"T\"\n# H", 'hl-keyword"># H</span>', true];
         yield 'U-001 lazy heading' => ["text\n# Heading\n", 'hl-keyword', false];
         yield 'U-014 plus attachment' => ["- first\n+\n> note\n", 'hl-property">+</span>', true];
         yield 'U-031 one-line attribute' => ["{.note}\nParagraph.\n", 'hl-attribute', true];
