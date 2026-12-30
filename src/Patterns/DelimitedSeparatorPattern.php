@@ -25,6 +25,6 @@ final readonly class DelimitedSeparatorPattern implements Pattern
 
     public function getTokenType(): TokenTypeEnum
     {
-        return TokenTypeEnum::OPERATOR;
+        return TokenTypeEnum::PROPERTY;
     }
 }

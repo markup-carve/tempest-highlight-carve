@@ -46,13 +46,13 @@ final class DelimitedFenceTest extends TestCase
     public function testQuotedUrlIsOneString(): void
     {
         $html = $this->highlight("```csv\n\"https://example.org/a\",2\n```\n");
-        self::assertStringContainsString('<span class="hl-value">&quot;https://example.org/a&quot;</span><span class="hl-operator">,</span>', $html);
+        self::assertStringContainsString('<span class="hl-value">&quot;https://example.org/a&quot;</span><span class="hl-property">,</span>', $html);
     }
 
     public function testStandaloneLanguageKeepsTempestMarkersLiteral(): void
     {
         self::assertSame(
-            '<span class="hl-variable">{_a_}</span><span class="hl-operator">,</span><span class="hl-variable">b</span>',
+            '<span class="hl-variable">{_a_}</span><span class="hl-property">,</span><span class="hl-variable">b</span>',
             (new Highlighter())->parse('{_a_},b', new CsvLanguage()),
         );
     }
@@ -80,9 +80,9 @@ final class DelimitedFenceTest extends TestCase
     public function testFenceInAContainerColorsItsFields(string $opener, string $prefix): void
     {
         $html = $this->highlight("{$opener}{$prefix}x,\"a\n{$prefix}b,c\"\n{$prefix}```\n\n# After\n");
-        self::assertStringContainsString('<span class="hl-variable">x</span><span class="hl-operator">,</span><span class="hl-value">&quot;a', $html);
+        self::assertStringContainsString('<span class="hl-variable">x</span><span class="hl-property">,</span><span class="hl-value">&quot;a', $html);
         self::assertStringContainsString('b,c&quot;</span>', $html);
-        self::assertSame(1, substr_count($html, 'hl-operator'));
+        self::assertSame(1, substr_count($html, 'hl-property">,<'));
         self::assertSame(0, substr_count($html, 'carve-code'));
         self::assertStringContainsString('<span class="hl-keyword"># After</span>', $html);
     }
@@ -91,7 +91,7 @@ final class DelimitedFenceTest extends TestCase
     {
         $html = $this->highlight("> ```tsv\n> \"a\n>\n> b\"\tc\n> ```\n");
         self::assertSame(5, substr_count($html, '<span class="hl-property">&gt;</span>'));
-        self::assertStringContainsString("<span class=\"hl-value\">b&quot;</span><span class=\"hl-operator\">\t</span>", $html);
+        self::assertStringContainsString("<span class=\"hl-value\">b&quot;</span><span class=\"hl-property\">\t</span>", $html);
     }
 
     public function testBlankRowsAtEitherEndLeaveTheFenceInItsItem(): void
@@ -106,7 +106,7 @@ final class DelimitedFenceTest extends TestCase
     public function testMarginCountsFromTheLastQuote(): void
     {
         $html = $this->highlight("- >   ```csv\n  >   \"a,b\",x\n  >   ```\n");
-        self::assertStringContainsString('<span class="hl-value">&quot;a,b&quot;</span><span class="hl-operator">,</span>', $html);
+        self::assertStringContainsString('<span class="hl-value">&quot;a,b&quot;</span><span class="hl-property">,</span>', $html);
     }
 
     public function testSiblingItemStillEndsAnotherFence(): void
@@ -125,9 +125,9 @@ final class DelimitedFenceTest extends TestCase
     public function testIndentationOfTheFenceIsNoDataAndTheRestIs(): void
     {
         $html = $this->highlight("- ```tsv\n\t\tb\n  ```\n\n  *after*\n");
-        self::assertStringContainsString("\n\t<span class=\"hl-injection\"><span class=\"hl-operator\">\t</span><span class=\"hl-variable\">b</span>", $html);
+        self::assertStringContainsString("\n\t<span class=\"hl-injection\"><span class=\"hl-property\">\t</span><span class=\"hl-variable\">b</span>", $html);
         self::assertSame(0, substr_count($html, 'carve-code'));
-        self::assertStringContainsString('<span class="hl-variable"> </span><span class="hl-operator">,</span>', $this->highlight("```csv\n ,b\n```\n"));
+        self::assertStringContainsString('<span class="hl-variable"> </span><span class="hl-property">,</span>', $this->highlight("```csv\n ,b\n```\n"));
         self::assertStringContainsString('  <span class="hl-injection"><span class="hl-value">&quot;a&quot;', $this->highlight("  ```csv\n  \"a\",b\n  ```\n"));
     }
 
