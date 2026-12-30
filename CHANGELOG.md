@@ -4,6 +4,33 @@ All notable changes to this package are documented here.
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-30
+
+Colors match what the Carve engine renders in many more places: nested lists and quotes, tables, links, code and CSV data.
+
+### Fixes
+
+- CSV and TSV fields stay literal: a URL or a mark such as `{*b*}` in a field no longer breaks the output. Fields are also colored in fences behind list, quote and footnote markers (#57).
+- Code fences close at any indentation and end with the item, quote or description that holds them. Headings below terms, captions, table rows and `+` lines are colored (#57).
+- List and task markers, attributes, table pipes and cell marks are colored only where Carve reads them, so `A. Smith`, verse and metadata stay plain (#58, #62).
+- An include directive follows the 0.2 grammar, with quoted paths and any number of options. A tab as padding, an unknown word or an empty path makes the line plain text (#59).
+- Code spans may continue on the next line, and emphasis no longer runs into code, comments, links or the next table cell (#60, #62).
+- Link and image destinations may hold balanced parentheses, and a raw format may hold digits (#60).
+- A bare URL stays plain, and `^` is colored as a caption mark only below a block that takes a caption (#63, #65).
+- A link next to inline code that holds a bracket, as in `` `[` and [x](u) ``, is colored (#65).
+- A `+` line is colored only where it attaches a block, also below a div in an item (#63, #65).
+- Long lines of repeated snippet uses or `{{ @code` are highlighted in linear time (#59, #65).
+
+### Improvements
+
+- Marks that stayed plain get a color: a lone `+`, the `+` of a continued table row, markers behind other markers, the closing brackets of extensions and notes, email autolinks, hard breaks and row or column spans (#63).
+- The target, title and attributes of a link definition are colored, also on the lines below it (#63, #65).
+- Description lists in quotes and list items are colored (#65).
+- Typography and CSV separators use `hl-property`, which the bundled themes color. If your stylesheet sets `.hl-operator` for this package, style `.hl-property` instead (#63).
+- `composer.json` lists the `ctype` extension, which the package already used (#65).
+
+**Full Changelog**: https://github.com/markup-carve/tempest-highlight-carve/compare/0.2.3...0.2.4
+
 ## [0.2.3] - 2026-12-27
 
 Task boxes, front matter and CSV fences get the colors a reader expects.
