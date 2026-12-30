@@ -36,6 +36,9 @@ use Tempest\Highlight\Tokens\TokenTypeEnum;
 #[PatternTest(input: '(see [x](u)){.b}', output: null)]
 #[PatternTest(input: '[x](a b){.b}', output: null)]
 #[PatternTest(input: '(x){.b}', output: null)]
+#[PatternTest(input: '[r]: /u' . "\n" . '  "T" {.b}', output: '{.b}')]
+#[PatternTest(input: '[r]: /u' . "\n" . '  "T"' . "\n" . '  {.b}', output: '{.b}')]
+#[PatternTest(input: '[r]: /u' . "\n" . '  "T"  {.b}', output: null)]
 final readonly class CarveAttributeBlockPattern implements Pattern
 {
     use IsPattern;
@@ -47,8 +50,6 @@ final readonly class CarveAttributeBlockPattern implements Pattern
     private const string LINE = '/^(?:\xEF\xBB\xBF)?' . LineShape::CONTAINER_PREFIX . '[ \t]*(?:' . LineShape::ATTRIBUTE_BLOCK . ')+[ \t]*\r?$/';
 
     private const string BODY_LINE = '/^: +(?:' . LineShape::ATTRIBUTE_BLOCK . ')+[ \t]*\r?$/';
-
-    private const string DEFINITION = '/' . CarveDefinitionTargetPattern::DEFINITION . ' ' . LineShape::ATTRIBUTE_BLOCK . '(?=[ \t]*+\r?$)/';
 
     private const string PREFIX = '/^' . LineShape::CONTAINER_PREFIX . '/';
 
@@ -69,7 +70,7 @@ final readonly class CarveAttributeBlockPattern implements Pattern
     {
         $states = LineShape::states($content);
         $rows = LineShape::tableRows($content);
-        $destinationEnds = LineShape::inline($content)->destinationEnds;
+        $hosted = LineShape::inline($content)->destinationEnds + LineShape::linkDefinitions($content)->attributes;
         $bodies = null;
         $matches = [];
         $offset = 0;
@@ -77,10 +78,9 @@ final readonly class CarveAttributeBlockPattern implements Pattern
             if (str_contains($line, '{') && !$states[$offset]['opaque'] && preg_match_all(self::RUN, $line, $runs, PREG_OFFSET_CAPTURE)) {
                 $row = isset($rows[$offset]);
                 $cells = array_flip($rows[$offset] ?? []);
-                $block = !$row && !$states[$offset]['lazy'] && !$states[$offset]['lineBlock'] && (preg_match(self::LINE, $line) === 1 || (preg_match(self::BODY_LINE, $line) === 1 && isset(($bodies ??= array_flip(array_column((new CarveDefinitionBodyPattern())->match($content)['match'] ?? [], 1)))[$offset])));
-                $definition = !$states[$offset]['lazy'] && !$states[$offset]['lineBlock'] && !$states[$offset]['inDiv'] && preg_match(self::DEFINITION, $line, $target) === 1 ? strlen($target[0]) : 0;
+                $block = !$row && !$states[$offset]['lazy'] && !$states[$offset]['lineBlock'] && (preg_match(self::LINE, $line) === 1 || (preg_match(self::BODY_LINE, $line) === 1 && isset(($bodies ??= array_flip(array_column((new CarveDefinitionBodyPattern())->match($content)['match'], 1)))[$offset])));
                 foreach ($runs[0] as [$run, $at]) {
-                    if (!$block && $at + strlen($run) !== $definition && !isset($destinationEnds[$offset + $at]) && !self::attached($line, $at, $states[$offset]['continues']) && !($row && ($offset + $at > end($rows[$offset]) || isset($cells[$offset + $at - ($line[max(0, $at - 1)] === '=' ? 2 : 1)])))) {
+                    if (!$block && !isset($hosted[$offset + $at]) && !self::attached($line, $at, $states[$offset]['continues']) && !($row && ($offset + $at > end($rows[$offset]) || isset($cells[$offset + $at - ($line[max(0, $at - 1)] === '=' ? 2 : 1)])))) {
                         continue;
                     }
                     if (!str_contains($run, '}{')) {

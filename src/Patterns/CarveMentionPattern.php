@@ -37,13 +37,45 @@ use Tempest\Highlight\Tokens\TokenTypeEnum;
 #[PatternTest(input: '{{ "oops }} @user said "hi" and {{ file.crv }}', output: '@user')]
 final readonly class CarveMentionPattern implements Pattern
 {
-    use LineBlockPattern;
+    use LineBlockPattern {
+        match as private matchView;
+    }
 
     private const bool INLINE = true;
 
     public function getPattern(): string
     {
-        return '/^[^{@#\\n]*+' . LineShape::INCLUDE . '[ \\t]*\\r?$(*SKIP)(*F)|\\{\\{\\s[^}\\n]*\\}\\}(*SKIP)(*F)|(?<![\\w\\/:<])(?<match>[@#](?=(?:[\\w-]+\\.(?=[\\w-]))*[\\w-]*[a-zA-Z])[\\w-]+(?:\\.[\\w-]+)*)/m';
+        return '/^[^{@#\\n]*+' . LineShape::INCLUDE . '[ \\t]*\\r?$(*SKIP)(*F)|(?<![\\w\\/:<])(?<match>[@#](?=(?:[\\w-]+\\.(?=[\\w-]))*[\\w-]*[a-zA-Z])[\\w-]+(?:\\.[\\w-]+)*)/m';
+    }
+
+    /**
+     * A brace pair is found in one pass: inside the pattern, every `{{` of a line without a `}}` would scan its rest.
+     *
+     * @return array{match: list<array{string, int}>}
+     */
+    public function match(string $content): array
+    {
+        $found = $this->matchView($content)['match'];
+        preg_match_all('/\\{\\{\\s[^}\\n]*+(?<closed>\\}\\})?/', $found === [] ? '' : $content, $pairs, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+        $ends = [];
+        foreach ($pairs as $pair) {
+            if (isset($pair['closed'])) {
+                $ends[$pair[0][1]] = $pair[0][1] + strlen($pair[0][0]);
+            }
+        }
+        $matches = [];
+        foreach ($found as $match) {
+            while ($ends !== [] && current($ends) <= $match[1]) {
+                if (next($ends) === false) {
+                    $ends = [];
+                }
+            }
+            if ($ends === [] || $match[1] < key($ends)) {
+                $matches[] = $match;
+            }
+        }
+
+        return ['match' => $matches];
     }
 
     public function getTokenType(): TokenTypeEnum

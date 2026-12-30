@@ -68,6 +68,8 @@ final class InlineText
      */
     private ?array $views = null;
 
+    private ?string $bracketView = null;
+
     /**
      * `u` where the source needs it. PCRE refuses invalid UTF-8 as a whole, so patterns match its bytes.
      */
@@ -112,6 +114,26 @@ final class InlineText
         }
 
         return $this->views;
+    }
+
+    /**
+     * The source with the brackets in code spans and comments blanked, so that none of them opens or closes a link.
+     */
+    public function withoutHiddenBrackets(): string
+    {
+        if ($this->bracketView === null) {
+            $view = $this->source;
+            foreach ([...$this->codes, ...$this->comments] as [$text, $offset]) {
+                foreach (['[', ']'] as $bracket) {
+                    for ($at = strpos($text, $bracket); $at !== false; $at = strpos($text, $bracket, $at + 1)) {
+                        $view[$offset + $at] = "\x01";
+                    }
+                }
+            }
+            $this->bracketView = $view;
+        }
+
+        return $this->bracketView;
     }
 
     /**

@@ -9,7 +9,7 @@ namespace MarkupCarve\TempestHighlight;
  */
 final readonly class ItemColumn
 {
-    public function __construct(public int $depth, public int $column)
+    public function __construct(public int $depth, public int $column, public bool $footnote = false)
     {
     }
 

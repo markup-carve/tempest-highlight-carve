@@ -60,6 +60,15 @@ final class InlineTextTest extends TestCase
         self::assertSame($expected, $found);
     }
 
+    public function testManyOpenBracePairsTakeLinearTime(): void
+    {
+        $started = hrtime(true);
+        $html = (new Highlighter())->addLanguage(new CarveLanguage())->parse(str_repeat('{{ @code ', 40000), 'carve');
+
+        self::assertSame(40000, substr_count($html, 'hl-variable'));
+        self::assertLessThan(5, (hrtime(true) - $started) / 1e9);
+    }
+
     public function testManyCodeSpansAndOpenLinksTakeLinearTime(): void
     {
         $highlighter = (new Highlighter())->addLanguage(new CarveLanguage());

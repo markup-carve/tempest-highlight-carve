@@ -33,6 +33,8 @@ final class ColorGuardTest extends TestCase
         yield 'nested items' => ["- - a\n- 1. [ ] b\n- > - c", 'a b c'];
         yield 'item in a footnote' => ["x[^1]\n\n[^1]: - a", 'x a'];
         yield 'item in a description' => [":: T\n: - [x] a", 'T a'];
+        yield 'descriptions in a quote and an item' => ["> :: T\n> : d\n\n- :: U\n  : e\n\n  : f", 'T d U e f'];
+        yield 'description shape in the text of an item' => ["- a\n  :: T\n  : d", 'a :: T : d'];
         yield 'items' => ["-{.a} a\n\n. b\n\na) c\n\nII. d", 'a b c II. d'];
         yield 'item in lazy text' => ["text\n- a", 'text - a'];
         yield 'item shape in verse' => ["::: |\n- - a\n:::", '- - a'];
@@ -51,6 +53,15 @@ final class ColorGuardTest extends TestCase
         yield 'plus above an automatic number' => ["1. +\n. b", '+ b'];
         yield 'plus below a sibling' => ["- a\n+\n> b\n- c\n+\nd", 'a b c d'];
         yield 'plus in a div' => ["- a\n  ::: note\n  b\n+\nc\n  :::", 'a b + c'];
+        yield 'plus below more of an attached quote' => ["- a\n+\n> # H\n> b\n+\nc", 'a b + c'];
+        yield 'plus below more of an attached list' => ["- a\n+\n* # H\n* b\n+\nc", 'a b + c'];
+        yield 'plus below an attached term' => ["- a\n+\n:: T\n+\nc", 'a T + c'];
+        yield 'plus on a marker line above a break' => ["- +\n***", ''];
+        yield 'plus below a div in an item' => ["- ::: note\n  - b\n  :::\n+\nc", 'b c'];
+        yield 'plus below a nested item' => ["- a\n  - b\n\n  c\n+\nd", 'a b c d'];
+        yield 'plus in a div on a marker line' => ["- ::: note\n  b\n+\nc\n  :::", 'b + c'];
+        yield 'plus in an open quoted div' => ["> ::: note\n> b\n+\nc", 'b + c'];
+        yield 'plus below a term in an item' => ["- :: T\n+\nc", 'T + c'];
         yield 'plus above a region marker' => ["- a\n+\n%% #region x\nb", 'a + b'];
         yield 'plus above another number style' => ["1. +\na. b", 'b'];
         yield 'plus below text' => ["a\n+\nb", 'a + b'];
@@ -74,6 +85,8 @@ final class ColorGuardTest extends TestCase
         yield 'caption shape below text' => ["![a](b c)\n^ cap\n\n![][]\n^ cap", '![a](b c) ^ cap ![][] ^ cap'];
         yield 'caption of code' => ["{{ a.php @code:php }}\n^ cap\n\n{{ a@code:php }}\n^ cap", 'cap cap'];
         yield 'caret below an include' => ["{{ \"a @code b\" }}\n^ cap", '^ cap'];
+        yield 'caret below an include with a bad code option' => ["{{ f@code:bad!@code:php }}\n^ cap", '^ cap'];
+        yield 'caption below an include with a bad line option' => ["{{ f @lines:x @code:php }}\n^ cap", 'cap'];
         yield 'caption of a quote in an item' => ["- > a\n  ^ cap", 'a cap'];
         yield 'captions in items' => ["- ![a](b)\n  ^ cap\n- | a |\n  ^ cap\n- ![a][r]\n  ^ cap", 'cap a cap cap'];
         yield 'caption behind a tab' => ["| a |\n^ \tcap", 'a cap'];
@@ -87,6 +100,11 @@ final class ColorGuardTest extends TestCase
         yield 'links' => ['[a](/u "t") [](/u) ![b](c) <https://a.b> <me@x.org>{.c} </#h>', ''];
         yield 'references' => ["[a][r] [r][] ![i][r] ![r][] [][r]\n\n[r]: /u \"T\"", ''];
         yield 'emphasis marks in a definition' => ["[r]: /u/ '*T*' {.c}", ''];
+        yield 'definition over three lines' => ["[r]: /u\n  \"*T*\"\n  {.c}\n= H", ''];
+        yield 'definition with its tail on one line' => ["[r]: /u\n 'T' {.c}\n- a", 'a'];
+        yield 'second tail of a definition' => ["[r]: /u \"T\"\n  \"U\"", '"U"'];
+        yield 'text below a definition and a comment' => ["[r]: /u\n%% c\n  \"T\"", '"T"'];
+        yield 'tail shape below a definition shape in a div' => ["::: note\n[r]: /u\n  \"T\"\n:::", '/u "T"'];
         yield 'bare URL' => ['see https://a.b/c/ d/', 'see https://a.b/c/ d/'];
         yield 'extensions' => ["x :kbd[a [b]] y^[note :kbd[c]]\n\n::toc[a]{.c}", 'x a [b] y note c a'];
         yield 'extensions over two lines' => ["^[a\nb] :kbd[c {% ] %} d\ne]", 'a b c d e'];

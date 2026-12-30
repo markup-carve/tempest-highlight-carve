@@ -23,6 +23,8 @@ use Tempest\Highlight\Tokens\TokenTypeEnum;
 #[PatternTest(input: '[bad](a\ b)', output: null)]
 #[PatternTest(input: '\[outer]([real](url))', output: '[real](url)')]
 #[PatternTest(input: '[bad](a(b)', output: null)]
+#[PatternTest(input: '`[` and [x](u)', output: '[x](u)')]
+#[PatternTest(input: '[`]` x][r]', output: '[`]` x][r]')]
 #[PatternTest(input: '[Page Name][]', output: '[Page Name][]')]
 final readonly class CarveLinkPattern implements Pattern
 {
