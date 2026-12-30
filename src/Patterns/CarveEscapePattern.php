@@ -10,16 +10,22 @@ use Tempest\Highlight\PatternTest;
 use Tempest\Highlight\Tokens\TokenTypeEnum;
 
 /**
- * Backslash escape of any ASCII punctuation.
+ * Backslash escape of any ASCII punctuation, a hard break (C2-I-102) or a no-break space (C2-I-011).
  */
 #[PatternTest(input: 'a \\*literal\\* b', output: '\\*')]
+#[PatternTest(input: "a\\\nb", output: '\\')]
+#[PatternTest(input: "a\\  \nb", output: '\\')]
+#[PatternTest(input: 'a\\ b', output: '\\')]
+#[PatternTest(input: '| a\\ |', output: '\\')]
+#[PatternTest(input: 'a\\b', output: null)]
+#[PatternTest(input: 'a\\	b', output: null)]
 final readonly class CarveEscapePattern implements Pattern
 {
     use IsPattern;
 
     public function getPattern(): string
     {
-        return '(?<match>\\\\[!-\\/:-@\\[-`{-~])';
+        return '/(?<match>\\\\(?:[!-\\/:-@\\[-`{-~]|(?= |[ \\t]*\\r?$)))/m';
     }
 
     public function getTokenType(): TokenTypeEnum

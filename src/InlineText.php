@@ -15,7 +15,7 @@ final class InlineText
      */
     public const string MARKS = '`\\%<]';
 
-    private const string ATOM = '/\\\\[!-\/:-@\[-`{-~]|`++|(?<!\S)%%|\{%.*?%\}|<[A-Za-z][A-Za-z0-9+.-]*+:[^\s<>`]*+>|[\[\]]/';
+    private const string ATOM = '/\\\\[!-\/:-@\[-`{-~]|`++|(?<!\S)%%|\{%.*?%\}|<(?:[A-Za-z][A-Za-z0-9+.-]*+:[^\s<>`]*+|' . LineShape::EMAIL . ')>|[\[\]]/';
 
     /**
      * How many levels of links and images in link text get a view. Deeper ones count as text of the last level, which
@@ -264,7 +264,8 @@ final class InlineText
             }
             $code = rtrim(substr($line, $cut), "\r");
             if ($code !== '') {
-                $this->codes[] = [$code, $start + $cut];
+                $literal = $row === 0 && $sigil === 1 && $this->source[$start - 1] === '!';
+                $this->codes[] = $literal ? ['!' . $code, $start - 1] : [$code, $start + $cut];
                 $this->breaks[] = [$start + $cut - ($row === 0 ? $sigil : 0), $start + $cut + strlen($code) + $format];
                 $this->mask($start + $cut, strlen($code));
             }

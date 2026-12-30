@@ -48,6 +48,8 @@ final readonly class CarveAttributeBlockPattern implements Pattern
 
     private const string BODY_LINE = '/^: +(?:' . LineShape::ATTRIBUTE_BLOCK . ')+[ \t]*\r?$/';
 
+    private const string DEFINITION = '/' . CarveDefinitionTargetPattern::DEFINITION . ' *+$/';
+
     private const string PREFIX = '/^' . LineShape::CONTAINER_PREFIX . '/';
 
     /**
@@ -76,8 +78,9 @@ final readonly class CarveAttributeBlockPattern implements Pattern
                 $row = isset($rows[$offset]);
                 $cells = array_flip($rows[$offset] ?? []);
                 $block = !$row && !$states[$offset]['lazy'] && !$states[$offset]['lineBlock'] && (preg_match(self::LINE, $line) === 1 || (preg_match(self::BODY_LINE, $line) === 1 && isset(($bodies ??= array_flip(array_column((new CarveDefinitionBodyPattern())->match($content)['match'] ?? [], 1)))[$offset])));
+                $definition = !$states[$offset]['lazy'] && !$states[$offset]['lineBlock'];
                 foreach ($runs[0] as [$run, $at]) {
-                    if (!$block && !isset($destinationEnds[$offset + $at]) && !self::attached($line, $at, $states[$offset]['continues']) && !($row && ($offset + $at > end($rows[$offset]) || isset($cells[$offset + $at - ($line[max(0, $at - 1)] === '=' ? 2 : 1)])))) {
+                    if (!$block && !($definition && preg_match(self::DEFINITION, substr($line, 0, $at)) === 1) && !isset($destinationEnds[$offset + $at]) && !self::attached($line, $at, $states[$offset]['continues']) && !($row && ($offset + $at > end($rows[$offset]) || isset($cells[$offset + $at - ($line[max(0, $at - 1)] === '=' ? 2 : 1)])))) {
                         continue;
                     }
                     if (!str_contains($run, '}{')) {
