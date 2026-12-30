@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace MarkupCarve\TempestHighlight\Patterns;
 
 use MarkupCarve\TempestHighlight\ItemMarkerPattern;
-use MarkupCarve\TempestHighlight\LineShape;
 use Tempest\Highlight\Pattern;
 use Tempest\Highlight\PatternTest;
 use Tempest\Highlight\Tokens\TokenTypeEnum;
@@ -19,12 +18,7 @@ final readonly class CarveAutoNumberMarkerPattern implements Pattern
 {
     use ItemMarkerPattern;
 
-    private const bool INLINE = false;
-
-    public function getPattern(): string
-    {
-        return LineShape::AUTO_NUMBER_LINE;
-    }
+    private const string SHAPE = '/^\.$/';
 
     public function getTokenType(): TokenTypeEnum
     {

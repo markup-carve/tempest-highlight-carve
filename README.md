@@ -16,7 +16,7 @@ Server-side syntax highlighting for [Carve](https://markup-carve.github.io/carve
   <img src="https://raw.githubusercontent.com/markup-carve/tempest-highlight-carve/main/docs/screenshots/carve-light.png" width="800" alt="Carve source with colored headings, emphasis, links, task markers, a table and a CSV fence">
 </picture>
 
-Shown with the `github-light-default` and `github-dark-default` themes from `tempest/highlight`, plus an `.hl-operator` color.
+Shown with the `github-light-default` and `github-dark-default` themes from `tempest/highlight`.
 
 ## Install
 
@@ -37,11 +37,7 @@ use Tempest\Highlight\Highlighter;
 $html = (new Highlighter())->addLanguage(new CarveLanguage())->parse($source, 'carve');
 ```
 
-An attribute block at the end of a code fence or div opener, as in ```` ```php {.x} ```` or `::: note {#tip}`, gets `hl-attribute` like an attribute line; the rest of the opener stays `hl-comment`. CSV and TSV fences highlight fields and separators. Separators use `hl-operator`, which your theme may need to style. Other code-fence bodies and metadata payloads use the unstyled `carve-code` class. Flat patterns cannot track arbitrary container depth or parser state.
-
-```css
-.hl-operator { color: #c2410c; }
-```
+An attribute block at the end of a code fence or div opener, as in ```` ```php {.x} ```` or `::: note {#tip}`, gets `hl-attribute` like an attribute line; the rest of the opener stays `hl-comment`. CSV and TSV fences highlight fields and separators. Separators use `hl-property`, like the pipes of a table. Other code-fence bodies and metadata payloads use the unstyled `carve-code` class. Flat patterns cannot track arbitrary container depth or parser state.
 
 The supported syntax is covered by `tests/CarveLanguageTest.php` and the pattern examples in `tests/PatternAttributesTest.php`.
 

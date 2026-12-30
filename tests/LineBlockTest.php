@@ -75,7 +75,7 @@ final class LineBlockTest extends TestCase
             $fence = "```{$language}\n{$data}\n```\n";
             $html = $this->highlight("::: |\n{$fence}:::\n\n{$fence}");
             self::assertStringContainsString("\n{$fence}", $html);
-            self::assertSame(1, substr_count($html, 'hl-operator'));
+            self::assertSame(1, substr_count($html, 'hl-property'));
         }
     }
 

@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace MarkupCarve\TempestHighlight\Patterns;
 
+use MarkupCarve\TempestHighlight\BracketPairs;
 use Tempest\Highlight\IsPattern;
 use Tempest\Highlight\Pattern;
 use Tempest\Highlight\PatternTest;
 use Tempest\Highlight\Tokens\TokenTypeEnum;
 
 /**
- * Name and opening bracket of a 0.2 inline directive.
+ * Name and brackets of a 0.2 inline directive.
  */
 #[PatternTest(input: 'See :wiki[Home] now', output: ':wiki[')]
 #[PatternTest(input: ':term[Tree] :cite[doe] :index[Tree]', output: ':term[')]
@@ -40,45 +41,13 @@ final readonly class CarveInlineDirectivePattern implements Pattern
     public function match(string $content): array
     {
         preg_match_all($this->getPattern(), $content, $candidates, PREG_OFFSET_CAPTURE);
-        $stack = [];
-        $closing = [];
-        $length = strlen($content);
-        for ($i = 0; $i < $length; $i++) {
-            $i += strcspn($content, "\\`\n[]", $i);
-            $char = $content[$i] ?? '';
-            if ($char === '\\' && $i + 1 < $length && $content[$i + 1] !== "\n") {
-                $i++;
-            } elseif ($char === '`') {
-                $run = strspn($content, '`', $i);
-                $needle = str_repeat('`', $run);
-                $next = $i + $run;
-                $lineEnd = strpos($content, "\n", $next);
-                $lineEnd = $lineEnd === false ? $length : $lineEnd;
-                while (($close = strpos($content, $needle, $next)) !== false && $close < $lineEnd) {
-                    $after = $close + $run;
-                    if (
-                        ($close === 0 || $content[$close - 1] !== '`')
-                        && ($after >= $length || $content[$after] !== '`')
-                    ) {
-                        $i = $after - 1;
-
-                        continue 2;
-                    }
-                    $next = $after;
-                }
-                $i += $run - 1;
-            } elseif ($char === "\n") {
-                $stack = [];
-            } elseif ($char === '[') {
-                $stack[] = $i;
-            } elseif ($char === ']' && $stack !== []) {
-                $closing[array_pop($stack)] = true;
-            }
-        }
+        $closers = $candidates['match'] === [] ? [] : BracketPairs::closers($content);
         $matches = [];
-        foreach ($candidates['match'] ?? [] as [$value, $offset]) {
-            if (isset($closing[$offset + strlen($value) - 1])) {
+        foreach ($candidates['match'] as [$value, $offset]) {
+            $close = $closers[$offset + strlen($value) - 1] ?? null;
+            if ($close !== null) {
                 $matches[] = [$value, $offset];
+                $matches[] = [']', $close];
             }
         }
 

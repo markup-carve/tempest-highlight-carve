@@ -66,6 +66,6 @@ final readonly class CarveSmartTypographyPattern implements Pattern
 
     public function getTokenType(): TokenTypeEnum
     {
-        return TokenTypeEnum::OPERATOR;
+        return TokenTypeEnum::PROPERTY;
     }
 }

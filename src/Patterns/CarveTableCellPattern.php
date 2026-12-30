@@ -20,14 +20,17 @@ use Tempest\Highlight\Tokens\TokenTypeEnum;
 #[PatternTest(input: '|>x |', output: '|')]
 #[PatternTest(input: '|{>} 30 |', output: '|{>}')]
 #[PatternTest(input: '|{~v .x} a |', output: '|{~v .x}')]
-#[PatternTest(input: '|{>}x |', output: '|')]
+#[PatternTest(input: '|{>}x |', output: '|{>}')]
+#[PatternTest(input: '|{>}{.c} b |', output: '|{>}')]
+#[PatternTest(input: '|{>^.c} b |', output: '|{>^.c}')]
+#[PatternTest(input: '|{> bad!} b |', output: '|')]
 final readonly class CarveTableCellPattern implements Pattern
 {
     use IsPattern;
 
     public function getPattern(): string
     {
-        return '/\G(?<match>\|(?:\{(?:[<>~][\^~v]?|\?[\^~v])(?: [^}\n]*)?\}(?= ))?)/';
+        return '/\G(?<match>\|(?:' . LineShape::CELL_ALIGNMENT . ')?)/';
     }
 
     /**

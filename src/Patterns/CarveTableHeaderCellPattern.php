@@ -21,6 +21,7 @@ use Tempest\Highlight\Tokens\TokenTypeEnum;
 #[PatternTest(input: '|={>} Age |', output: '|={>}')]
 #[PatternTest(input: '|={<^ .x} a |', output: '|={<^ .x}')]
 #[PatternTest(input: '|={?v} a |', output: '|={?v}')]
+#[PatternTest(input: '|={>}{.c} B |', output: '|={>}')]
 #[PatternTest(input: '|={.x} a |', output: '|=')]
 final readonly class CarveTableHeaderCellPattern implements Pattern
 {
@@ -28,7 +29,7 @@ final readonly class CarveTableHeaderCellPattern implements Pattern
 
     public function getPattern(): string
     {
-        return '/\G(?<match>\|=(?=[ \t{<>?~|])(?:\{(?:[<>~][\^~v]?|\?[\^~v])(?: [^}\n]*)?\}(?= ))?)/';
+        return '/\G(?<match>\|=(?=[ \t{<>?~|])(?:' . LineShape::CELL_ALIGNMENT . ')?)/';
     }
 
     /**

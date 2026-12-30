@@ -11,7 +11,7 @@ use Tempest\Highlight\PatternTest;
 use Tempest\Highlight\Tokens\TokenTypeEnum;
 
 /**
- * Name and opening bracket of a 0.2 leaf extension line (C2-B-238): `::name[label]` with its matching `]` and glued
+ * Name and brackets of a 0.2 leaf extension line (C2-B-238): `::name[label]` with its matching `]` and glued
  * attribute blocks alone on the line, not as a lazy line below paragraph text (C2-B-239).
  */
 #[PatternTest(input: '::youtube[dQw4w9WgXcQ]{title="T" width=640}', output: '::youtube[')]
@@ -71,6 +71,7 @@ final readonly class CarveLeafExtensionPattern implements Pattern
                 continue;
             }
             $matches[] = $candidate['match'];
+            $matches[] = [']', $candidate['rest'][1] + $close];
         }
 
         return ['match' => $matches];
