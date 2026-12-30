@@ -38,6 +38,11 @@ final class ColorGuardTest extends TestCase
         yield 'description below a quote in the one above' => [":: T\n: a\n\n  > q\n\n: b", 'T a q b'];
         yield 'description below a nested list' => [":: T\n: a\n\n  :: U\n  : c\n\n: b", 'T a U c b'];
         yield 'description marks before tabs' => [":: \tT\n: \tbody", 'T body'];
+        yield 'comment in a term' => [":: t\n%% note\n  more\n: d", 't more d'];
+        yield 'description shape below a fence that ends the text above' => [":: t\n: d\n```\nx\n```\n: e", 't d : e'];
+        yield 'description shape below a row' => [":: t\n: d\n| a |\n: e", 't d a : e'];
+        yield 'description shape below a break' => [":: t\n: d\n***\n: e", 't d : e'];
+        yield 'description shape in a second quote' => ["> :: t\n> : d\n\n> : e", 't d : e'];
         yield 'items' => ["-{.a} a\n\n. b\n\na) c\n\nII. d", 'a b c II. d'];
         yield 'item in lazy text' => ["text\n- a", 'text - a'];
         yield 'item shape in verse' => ["::: |\n- - a\n:::", '- - a'];
@@ -120,6 +125,7 @@ final class ColorGuardTest extends TestCase
         yield 'comment in a reference label' => ["[t][`a` %% b]\n[x][][ %% ]", '['];
         yield 'description shape in a quote below a blank one' => [":: T\n> \n: d", 'T : d'];
         yield 'link shape in a braced comment' => ['[` ] ` {% ](fake) %} end](real)', ''];
+        yield 'definition with an angle bracket' => ["[r]: <https://a.b/c>\n- a", 'a'];
         yield 'bare URL' => ['see https://a.b/c/ d/', 'see https://a.b/c/ d/'];
         yield 'extensions' => ["x :kbd[a [b]] y^[note :kbd[c]]\n\n::toc[a]{.c}", 'x a [b] y note c a'];
         yield 'extensions over two lines' => ["^[a\nb] :kbd[c {% ] %} d\ne]", 'a b c d e'];

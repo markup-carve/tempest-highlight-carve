@@ -1049,7 +1049,7 @@ final class LineShape
             // C2-B-137: a comment line closes no container either.
             $stays = $text || (self::firstChar($body) === '%' && preg_match('/^[ \t]*%%(?!%|[ \t]*#(?:end)?region\b)/', $body) === 1);
             $owner = $stays ? (end($this->itemColumns) ?: null) : $this->itemOwner($line, $depth);
-            if ($this->descriptionColumn !== null && !$stays && !$this->lines[$offset]['lazy']) {
+            if ($this->descriptionColumn !== null && !$stays) {
                 $this->leaveDescriptions($line, $body, $depth);
             }
             if (!$text && $this->openFence($line, $body, $depth, $owner)) {
@@ -1333,7 +1333,7 @@ final class LineShape
     private function continuesLabel(string $line, int $offset): bool
     {
         $prefix = $this->labelPrefix;
-        if ($prefix === null) {
+        if ($prefix === null || (str_starts_with($line, '%%') && preg_match('/^%%(?!%|[ \t]*#(?:end)?region\b)/', $line) === 1)) {
             return false;
         }
         $this->labelPrefix = null;

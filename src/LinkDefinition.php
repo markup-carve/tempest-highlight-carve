@@ -11,7 +11,7 @@ final class LinkDefinition
 {
     private const string TITLE = '(?:"(?:[^"\\\\\n]++|\\\\.)*+"|\'(?:[^\'\\\\\n]++|\\\\.)*+\')';
 
-    public const string LINE = '/^\[(?!\^)(?:\\\\.|[^\\\\\[\]\n])++\]: ++(?<value>[^\s<>]++(?: (?<title>' . self::TITLE . '))?+)(?: (?<attributes>' . LineShape::ATTRIBUTE_BLOCK . '))?+[ \t]*+\r?$/';
+    public const string LINE = '/^\[(?!\^)(?:\\\\.|[^\\\\\[\]\n])++\]: ++(?<value>\S++(?: (?<title>' . self::TITLE . '))?+)(?: (?<attributes>' . LineShape::ATTRIBUTE_BLOCK . '))?+[ \t]*+\r?$/';
 
     private const string TAIL = '/^[ \t]++(?:(?<value>' . self::TITLE . ')(?: (?<attributes>' . LineShape::ATTRIBUTE_BLOCK . '))?+|(?<alone>' . LineShape::ATTRIBUTE_BLOCK . '))[ \t]*+\r?$/';
 
