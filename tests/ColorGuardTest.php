@@ -1,0 +1,109 @@
+<?php
+
+declare(strict_types=1);
+
+namespace MarkupCarve\TempestHighlight\Test;
+
+use MarkupCarve\TempestHighlight\CarveLanguage;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use Tempest\Highlight\Highlighter;
+
+/**
+ * Every mark of a construct gets a class, and the bundled themes color that class.
+ */
+final class ColorGuardTest extends TestCase
+{
+    /**
+     * Classes without a color of their own: code bodies, and the wrapper around the tokens of a data fence.
+     */
+    private const array UNSTYLED = ['carve-code', 'hl-injection'];
+
+    /**
+     * What a source keeps outside of every span, line breaks and spaces folded.
+     *
+     * @return iterable<string, array{string, string}>
+     */
+    public static function constructs(): iterable
+    {
+        yield 'heading' => ['= Head', ''];
+        yield 'break' => ['***', ''];
+        yield 'comments' => ["%% note\n\n%%%\nx\n%%%\n\na {% b %} c", 'a c'];
+        yield 'quoted items' => ["> - a\n> 1. b\n> - [x] c", 'a b c'];
+        yield 'nested items' => ["- - a\n- 1. [ ] b\n- > - c", 'a b c'];
+        yield 'item in a footnote' => ["x[^1]\n\n[^1]: - a", 'x a'];
+        yield 'item in a description' => [":: T\n: - [x] a", 'T a'];
+        yield 'items' => ["-{.a} a\n\n. b\n\na) c\n\nII. d", 'a b c II. d'];
+        yield 'item in lazy text' => ["text\n- a", 'text - a'];
+        yield 'item shape in verse' => ["::: |\n- - a\n:::", '- - a'];
+        yield 'item shape behind a quoted footnote label' => ['> [^1]: - a', ': - a'];
+        yield 'plus below an item' => ["- a\n+\nb", 'a b'];
+        yield 'plus below a quote' => ["> a\n+\n%% c\nb", 'a b'];
+        yield 'plus on a marker line' => ["- +\n# H", ''];
+        yield 'plus on a task line' => ["- [ ] +\nb", 'b'];
+        yield 'plus before a sibling' => ["- +\n- b", '+ b'];
+        yield 'plus as the target of a plus' => ["- +\n+", '+'];
+        yield 'plus below text' => ["a\n+\nb", 'a + b'];
+        yield 'plus above a blank line' => ["- a\n+\n\nb", 'a + b'];
+        yield 'table' => ["|= A |={>}{.c} B |\n| a |{>}{.c} b |{.d} e |\n+ c | d |", 'A B a b e c d'];
+        yield 'glued cell alignment' => ['|{>}a|{>^.c}b|{?v .n} c |', 'a b c'];
+        yield 'column span' => ['| a | < |', 'a'];
+        yield 'row span' => ["| a |\n%% c\n|^|", 'a'];
+        yield 'row span in an item' => ["- | a | b |\n  | ^ | c |", 'a b c'];
+        yield 'span marks that join nothing' => ["| < | ^ |\n\n| a | < |\n| ^ | b |", '< ^ a ^ b'];
+        yield 'row span below the head' => ["|= a |\n| ^ |", 'a ^'];
+        yield 'row span in a declared head' => ["{header-rows=2}\n|= a |\n| ^ |", 'a'];
+        yield 'row span into a declared foot' => ["{footer-rows}\n| a |\n| ^ |", 'a ^'];
+        yield 'caption' => ["![a](b)\n^ cap", 'cap'];
+        yield 'caption of a quote in an item' => ["- > a\n  ^ cap", 'a cap'];
+        yield 'captions in items' => ["- ![a](b)\n  ^ cap\n- | a |\n  ^ cap\n- ![a][r]\n  ^ cap", 'cap a cap cap'];
+        yield 'caption behind a tab' => ["| a |\n^ \tcap", 'a cap'];
+        yield 'caption outside the item' => ["- > a\n^ cap", 'a ^ cap'];
+        yield 'caret on the first line' => ['^ cap', '^ cap'];
+        yield 'caret below a region marker' => ["![a](b)\n%% #region x\n^ cap", '^ cap'];
+        yield 'csv' => ["```csv\na,b\n```", ''];
+        yield 'emphasis' => ['*a* /b/ */c/* {*d*} {/e/} {_f_} {~g~} {=h=} {^i^} {,j,} {+k+} {-l-} {#m#}', ''];
+        yield 'escapes' => ["a\\* b\\\nc\\ d\\\\", 'a b c d'];
+        yield 'code, math, raw' => ['`a` $`b` !`c` `d`{=html} \!`e`', ''];
+        yield 'links' => ['[a](/u "t") [](/u) ![b](c) <https://a.b> <me@x.org>{.c} </#h>', ''];
+        yield 'references' => ["[a][r] [r][] ![i][r] ![r][] [][r]\n\n[r]: /u \"T\"", ''];
+        yield 'emphasis marks in a definition' => ["[r]: /u/ '*T*' {.c}", ''];
+        yield 'bare URL' => ['see https://a.b/c/ d/', 'see https://a.b/c/ d/'];
+        yield 'extensions' => ["x :kbd[a [b]] y^[note :kbd[c]]\n\n::toc[a]{.c}", 'x a [b] y note c a'];
+        yield 'typography' => ['a -- b --- c ... d --> e <= f != g (tm) h +- i', 'a b c d e f g h i'];
+    }
+
+    #[DataProvider('constructs')]
+    public function testMarksAreColoredAndTextIsNot(string $source, string $text): void
+    {
+        $html = $this->highlight($source);
+        do {
+            $html = (string)preg_replace('/<span class="[^"]*">(?:[^<]|<(?!\/?span))*<\/span>/', ' ', $html, -1, $count);
+        } while ($count > 0);
+
+        self::assertSame($text, trim((string)preg_replace('/\s+/', ' ', htmlspecialchars_decode($html, ENT_QUOTES))));
+    }
+
+    public function testBundledThemesColorEveryClass(): void
+    {
+        $html = '';
+        foreach (self::constructs() as [$source]) {
+            $html .= $this->highlight($source);
+        }
+        preg_match_all('/<span class="([^"]+)">/', $html, $classes);
+        $classes = array_diff(array_unique($classes[1]), self::UNSTYLED);
+        self::assertGreaterThan(7, count($classes));
+
+        foreach (['light', 'dark'] as $mode) {
+            $css = (string)file_get_contents(dirname(__DIR__) . "/vendor/tempest/highlight/src/Themes/Css/github-{$mode}-default.css");
+            foreach ($classes as $class) {
+                self::assertStringContainsString(".{$class} {", $css);
+            }
+        }
+    }
+
+    private function highlight(string $source): string
+    {
+        return (new Highlighter())->addLanguage(new CarveLanguage())->parse($source, 'carve');
+    }
+}
