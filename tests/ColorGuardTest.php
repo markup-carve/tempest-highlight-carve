@@ -125,6 +125,9 @@ final class ColorGuardTest extends TestCase
         yield 'comment in a reference label' => ["[t][`a` %% b]\n[x][][ %% ]", '['];
         yield 'description shape in a quote below a blank one' => [":: T\n> \n: d", 'T : d'];
         yield 'link shape in a braced comment' => ['[` ] ` {% ](fake) %} end](real)', ''];
+        yield 'definition below a long abbreviation' => ["*[HT]: ab\n  mm\n[r]: /u", 'ab mm'];
+        yield 'item below a long abbreviation' => ["*[HT]: ab\n  mm\n- a", 'ab mm a'];
+        yield 'footnote below a definition shape in a footnote' => ["[^1]: a\n[r]: <u v>\n[^2]: b", 'a [r]: <u v> b'];
         yield 'definition with an angle bracket' => ["[r]: <https://a.b/c>\n- a", 'a'];
         yield 'bare URL' => ['see https://a.b/c/ d/', 'see https://a.b/c/ d/'];
         yield 'extensions' => ["x :kbd[a [b]] y^[note :kbd[c]]\n\n::toc[a]{.c}", 'x a [b] y note c a'];
