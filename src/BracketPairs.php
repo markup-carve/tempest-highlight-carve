@@ -54,6 +54,9 @@ final class BracketPairs
                 $i = $comment < $end ? $comment + 1 : $i + 1;
             } elseif ($char === '%' && isset($comments[$i])) {
                 $i += strlen($comments[$i]) - 1;
+                if (($content[$i + 1] ?? '') === '|') {
+                    $stack = [];
+                }
             } elseif ($char === '[') {
                 $stack[] = $i;
             } elseif ($char === ']' && $stack !== []) {
