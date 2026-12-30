@@ -20,7 +20,7 @@ Shown with the `github-light-default` and `github-dark-default` themes from `tem
 
 ## Install
 
-Requires PHP 8.4 or newer and `tempest/highlight` 2.28 or newer within the 2.x series.
+Requires PHP 8.4 or newer with the `ctype` extension, and `tempest/highlight` 2.28 or newer within the 2.x series.
 
 ```bash
 composer require markup-carve/tempest-highlight-carve
