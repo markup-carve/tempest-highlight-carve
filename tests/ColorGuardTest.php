@@ -90,6 +90,7 @@ final class ColorGuardTest extends TestCase
         yield 'bare URL' => ['see https://a.b/c/ d/', 'see https://a.b/c/ d/'];
         yield 'extensions' => ["x :kbd[a [b]] y^[note :kbd[c]]\n\n::toc[a]{.c}", 'x a [b] y note c a'];
         yield 'extensions over two lines' => ["^[a\nb] :kbd[c {% ] %} d\ne]", 'a b c d e'];
+        yield 'brackets behind a comment in a cell' => ['| a %% b | :kbd[c] ^[d] |', 'a c d'];
         yield 'brackets in a trailing comment' => ["a %% ^[b\nc ^[d] e]", 'a c d e]'];
         yield 'note shapes' => ['x \^[a] ^[b ^[c] d] ^[e', 'x [a] b ^[c] d ^[e'];
         yield 'definition shapes' => ["::: note\n[r]: /u {.c}\n:::\n\n[r]: /u  {.c}", '/u {.c} /u {.c}'];

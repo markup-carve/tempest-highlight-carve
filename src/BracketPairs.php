@@ -18,6 +18,7 @@ final class BracketPairs
     {
         $stack = $closers = [];
         $states = LineShape::states($content);
+        $comments = array_column(LineShape::inline($content)->comments, 0, 1);
         $joined = LineShape::joinedLines($content);
         $length = strlen($content);
         $end = $comment = -1;
@@ -51,8 +52,8 @@ final class BracketPairs
                     $comment = strpos($content, '%}', $i + 2) ?: $length;
                 }
                 $i = $comment < $end ? $comment + 1 : $i + 1;
-            } elseif ($char === '%' && preg_match('/\G(?<!\S)%%[^\n]*/', $content, $line, 0, $i) === 1) {
-                $i += strlen($line[0]) - 1;
+            } elseif ($char === '%' && isset($comments[$i])) {
+                $i += strlen($comments[$i]) - 1;
             } elseif ($char === '[') {
                 $stack[] = $i;
             } elseif ($char === ']' && $stack !== []) {
