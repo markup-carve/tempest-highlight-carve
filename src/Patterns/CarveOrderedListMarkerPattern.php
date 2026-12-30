@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace MarkupCarve\TempestHighlight\Patterns;
 
 use MarkupCarve\TempestHighlight\ItemMarkerPattern;
-use MarkupCarve\TempestHighlight\LineShape;
 use Tempest\Highlight\Pattern;
 use Tempest\Highlight\PatternTest;
 use Tempest\Highlight\Tokens\TokenTypeEnum;
@@ -32,12 +31,7 @@ final readonly class CarveOrderedListMarkerPattern implements Pattern
 {
     use ItemMarkerPattern;
 
-    private const bool INLINE = false;
-
-    public function getPattern(): string
-    {
-        return LineShape::NUMBER_LINE;
-    }
+    private const string SHAPE = '/^[A-Za-z0-9]/';
 
     public function getTokenType(): TokenTypeEnum
     {

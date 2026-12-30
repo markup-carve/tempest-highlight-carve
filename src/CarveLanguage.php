@@ -8,7 +8,6 @@ use MarkupCarve\TempestHighlight\Injections\DelimitedFenceInjection;
 use MarkupCarve\TempestHighlight\Patterns\CarveAttributeBlockPattern;
 use MarkupCarve\TempestHighlight\Patterns\CarveAutolinkPattern;
 use MarkupCarve\TempestHighlight\Patterns\CarveAutoNumberMarkerPattern;
-use MarkupCarve\TempestHighlight\Patterns\CarveBareUrlPattern;
 use MarkupCarve\TempestHighlight\Patterns\CarveBlockquoteMarkerPattern;
 use MarkupCarve\TempestHighlight\Patterns\CarveBoldItalicPattern;
 use MarkupCarve\TempestHighlight\Patterns\CarveBoldPattern;
@@ -22,6 +21,7 @@ use MarkupCarve\TempestHighlight\Patterns\CarveContinuationMarkerPattern;
 use MarkupCarve\TempestHighlight\Patterns\CarveCriticMarkupPattern;
 use MarkupCarve\TempestHighlight\Patterns\CarveCrossReferencePattern;
 use MarkupCarve\TempestHighlight\Patterns\CarveDefinitionBodyPattern;
+use MarkupCarve\TempestHighlight\Patterns\CarveDefinitionTargetPattern;
 use MarkupCarve\TempestHighlight\Patterns\CarveDefinitionTermPattern;
 use MarkupCarve\TempestHighlight\Patterns\CarveDelimitedCommentPattern;
 use MarkupCarve\TempestHighlight\Patterns\CarveEscapePattern;
@@ -51,6 +51,7 @@ use MarkupCarve\TempestHighlight\Patterns\CarveSubscriptPattern;
 use MarkupCarve\TempestHighlight\Patterns\CarveSuperscriptPattern;
 use MarkupCarve\TempestHighlight\Patterns\CarveTableCellPattern;
 use MarkupCarve\TempestHighlight\Patterns\CarveTableHeaderCellPattern;
+use MarkupCarve\TempestHighlight\Patterns\CarveTableSpanPattern;
 use MarkupCarve\TempestHighlight\Patterns\CarveTaskMarkerPattern;
 use MarkupCarve\TempestHighlight\Patterns\CarveThematicBreakPattern;
 use MarkupCarve\TempestHighlight\Patterns\CarveUnderlinePattern;
@@ -112,7 +113,9 @@ class CarveLanguage extends BaseLanguage
                 new CarveAutoNumberMarkerPattern(),
                 new CarveTableHeaderCellPattern(),
                 new CarveTableCellPattern(),
+                new CarveTableSpanPattern(),
                 new CarveReferenceDefinitionPattern(),
+                new CarveDefinitionTargetPattern(),
                 new CarveSnippetDefinitionPattern(),
                 new CarveIncludePattern(),
                 new CarveEscapePattern(),
@@ -123,7 +126,6 @@ class CarveLanguage extends BaseLanguage
                 new CarveInlineDirectivePattern(),
                 new CarveCrossReferencePattern(),
                 new CarveAutolinkPattern(),
-                new CarveBareUrlPattern(),
                 new CarveImagePattern(),
                 new CarveSpanPattern(),
                 new CarveLinkPattern(),
@@ -131,6 +133,7 @@ class CarveLanguage extends BaseLanguage
                 new CarveSuperscriptPattern(),
                 new CarveSubscriptPattern(),
                 new CarveCriticMarkupPattern(),
+                new CarvePattern('(?<match>\\{\\*[^}\\n]+\\*\\}|\\{/[^}\\n]+/\\})', T::GENERIC, inline: true),
                 new CarveBoldItalicPattern(),
                 new CarveBoldPattern(),
                 new CarveItalicPattern(),
@@ -144,7 +147,7 @@ class CarveLanguage extends BaseLanguage
             if ($pattern instanceof CarveCommentFencePattern) {
                 $patterns[] = new CarveCommentBodyPattern();
             }
-            $replacement = match (true) {
+            $patterns[] = match (true) {
                 $pattern instanceof CarveThematicBreakPattern => new CarvePattern('/^(?<match>\\*{3,})[ \\t]*$/m', T::COMMENT, block: true),
                 $pattern instanceof CarveUnderlinePattern => new CarvePattern('(?<match>\\{_[^}\\n]+_\\})', T::GENERIC, inline: true),
                 $pattern instanceof CarveStrikePattern => new CarvePattern('(?<match>\\{~[^}\\n]+~\\})', T::GENERIC, inline: true),
@@ -153,14 +156,8 @@ class CarveLanguage extends BaseLanguage
                 $pattern instanceof CarveBoldItalicPattern => new CarvePattern('(?<match>\\*/(?!\\s)(?:(?!/\\*).)+(?<!\\s)/\\*)', T::GENERIC, inline: true),
                 $pattern instanceof CarveBoldPattern => new CarvePattern('(?<![\\p{L}\\p{N}\\\\*/])(?<match>\\*(?![\\s/])' . self::nested('[^*\\n]', '\\*(?![\\s/])', '\\*(?![\\p{L}\\p{N}*/])') . '(?<!\\s)\\*)(?![\\p{L}\\p{N}*/])', T::GENERIC, inline: true),
                 $pattern instanceof CarveItalicPattern => new CarvePattern('(?<![\\p{L}\\p{N}\\\\/:<*])(?<match>/(?![\\s*])' . self::nested('[^/<>\\n]', '/(?![\\s*])', '/(?![\\p{L}\\p{N}*])') . '(?<!\\s)/)(?![\\p{L}\\p{N}*])', T::GENERIC, inline: true),
-                $pattern instanceof CarveCaptionMarkerPattern => new CarvePattern('/(?<!\\n\\n)^(?<match>\\^)(?= )/m', T::PROPERTY, block: true),
-                $pattern instanceof CarveAttributeBlockPattern => $pattern,
-                $pattern instanceof CarveContinuationMarkerPattern => null,
                 default => $pattern,
             };
-            if ($replacement !== null) {
-                $patterns[] = $replacement;
-            }
         }
 
         return $patterns;
