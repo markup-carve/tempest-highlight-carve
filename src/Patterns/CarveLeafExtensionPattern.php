@@ -44,9 +44,11 @@ final readonly class CarveLeafExtensionPattern implements Pattern
 {
     use IsPattern;
 
+    private const string CONTAINERS = '/^' . LineShape::CONTAINER_PREFIX . '[ \t]*\z/';
+
     public function getPattern(): string
     {
-        return '/^(?<prefix>' . LineShape::CONTAINER_PREFIX . '[ \t]*)'
+        return '/^(?<prefix>' . LineShape::CONTAINER_PREFIX . '(?:: ' . LineShape::CONTAINER_PREFIX . ')?[ \t]*)'
             . '(?<match>::[A-Za-z_][A-Za-z0-9_-]*(?<![_-])\\[)(?<rest>[^\\n]*)$/m';
     }
 
@@ -67,6 +69,7 @@ final readonly class CarveLeafExtensionPattern implements Pattern
                 || $states[$start]['opaque']
                 || $states[$start]['lazy']
                 || $states[$start]['lineBlock']
+                || (str_contains($prefix, ': ') && preg_match(self::CONTAINERS, LineShape::asItem($content, $start, $prefix)) !== 1)
             ) {
                 continue;
             }
@@ -75,6 +78,23 @@ final readonly class CarveLeafExtensionPattern implements Pattern
         }
 
         return ['match' => $matches];
+    }
+
+    /**
+     * The opening brackets, as keys.
+     *
+     * @return array<int, int>
+     */
+    public static function brackets(string $content): array
+    {
+        $brackets = [];
+        if (str_contains($content, '::')) {
+            foreach ((new self())->match($content)['match'] as [$value, $offset]) {
+                $brackets[] = $offset + strlen($value) - 1;
+            }
+        }
+
+        return array_flip($brackets);
     }
 
     public function getTokenType(): TokenTypeEnum

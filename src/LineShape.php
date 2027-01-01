@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace MarkupCarve\TempestHighlight;
 
+use MarkupCarve\TempestHighlight\Patterns\CarveLeafExtensionPattern;
+
 /**
  * Line checks the flat 0.2 line-shape patterns share.
  */
@@ -728,7 +730,7 @@ final class LineShape
     {
         $scan = self::scan($content);
 
-        return $scan->inline ??= new InlineText($content, $scan->regions, $scan->quotePrefixes, $scan->definitions->labels);
+        return $scan->inline ??= new InlineText($content, $scan->regions, $scan->quotePrefixes, $scan->definitions->labels, CarveLeafExtensionPattern::brackets($content));
     }
 
     /**
