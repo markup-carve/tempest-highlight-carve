@@ -1182,7 +1182,7 @@ final class LineShape
                 // A plus keeps the list open around the quote it attaches (C2-B-248).
                 $this->itemColumn = $this->region === '' ? null : $this->itemColumn;
             }
-            $this->trackParagraph($body, $depth, $item, $row);
+            $this->trackParagraph($body, $depth, $item, $row, isset($this->descriptionLines[$offset]));
             $this->open = $this->open && !$this->fences->isOpen();
             if (!$text) {
                 $described = isset($this->descriptionLines[$offset]) && str_contains($line, '> ') ? self::descriptionPrefix($line) : '';
@@ -1608,7 +1608,7 @@ final class LineShape
         }
     }
 
-    private function trackParagraph(string $body, int $depth, bool $item, bool $row): void
+    private function trackParagraph(string $body, int $depth, bool $item, bool $row, bool $description): void
     {
         if (self::firstChar($body) === '%' && preg_match('/^[ \t]*%%(?!%)/', $body) === 1) {
             $this->open = $this->open && preg_match('/^[ \t]*%%[ \t]*#(?:end)?region\b/', $body) !== 1;
@@ -1632,7 +1632,7 @@ final class LineShape
                 $this->itemColumn = null;
             }
         } elseif (!$this->open) {
-            $this->startParagraph($body, $depth, $item);
+            $this->startParagraph($body, $depth, $item, $description);
         }
     }
 
@@ -1655,9 +1655,9 @@ final class LineShape
         return false;
     }
 
-    private function startParagraph(string $body, int $depth, bool $item): void
+    private function startParagraph(string $body, int $depth, bool $item, bool $description): void
     {
-        $text = $item ? (string)preg_replace(self::CONTAINERS, '', $body) : $body;
+        $text = $item || $description ? (string)preg_replace(self::CONTAINERS, '', $description ? self::bulleted($body) : $body) : $body;
         $this->open = !self::closedBlock($text) && preg_match('/^[ \t]*%%/', $text) !== 1;
         $this->quotes = $depth;
         if ($item) {
