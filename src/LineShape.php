@@ -151,9 +151,10 @@ final class LineShape
      */
     public static function openers(string $content, string $opener): array
     {
-        preg_match_all('/^(?:\A\xEF\xBB\xBF)?' . self::CONTAINER_PREFIX . '(?<opener>[ \t]*' . $opener . '[^\n]*)$/m', $content, $candidates, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+        preg_match_all('/^(?:\A\xEF\xBB\xBF)?' . self::CONTAINER_PREFIX . '(?<colon>: ' . self::CONTAINER_PREFIX . ')?(?<opener>[ \t]*' . $opener . '[^\n]*)$/m', $content, $candidates, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
         $states = self::states($content);
         $bodyText = self::text($content)->ends;
+        $descriptions = self::scan($content)->descriptionLines;
         $openers = [];
         foreach ($candidates as $candidate) {
             [$text, $offset] = $candidate['opener'];
@@ -162,7 +163,7 @@ final class LineShape
             if ($state === null || $state['continues']) {
                 continue;
             }
-            if (isset($bodyText[$candidate[0][1]])) {
+            if (isset($bodyText[$candidate[0][1]]) || ($candidate['colon'][1] >= 0 && $candidate['colon'][0] !== '' && !isset($descriptions[$candidate[0][1]]))) {
                 continue;
             }
             $run = $state['opaque'] || $state['lineBlock'] ? null : self::openerAttributeStart($text);
@@ -1440,7 +1441,7 @@ final class LineShape
         } elseif ($this->descriptionColumn === null || $this->description?->owns($line, $depth) === false) {
             $this->description = null;
         }
-        $this->fences->open($line, null, $this->innermost($owner), $opens);
+        $this->fences->open($opens ? self::bulleted($line) : $line, null, $this->innermost($owner));
 
         return $opens;
     }

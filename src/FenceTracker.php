@@ -13,8 +13,6 @@ final class FenceTracker
 
     private const string COMMENT = '/^(' . LineShape::CONTAINER_PREFIX . '[ \t]*)(%{3,})/';
 
-    private const string DESCRIPTION_COMMENT = '/^(' . LineShape::CONTAINER_PREFIX . ': [ \t]*)(%{3,})/';
-
     private const string CODE = '/^(' . LineShape::CONTAINER_PREFIX . '[ \t]*)(`{3,})([^`\n]*)$/';
 
     /**
@@ -134,11 +132,10 @@ final class FenceTracker
         }
     }
 
-    public function open(string $line, ?FencePrefix $linePrefix, ?ItemColumn $owner, bool $description = false): void
+    public function open(string $line, ?FencePrefix $linePrefix, ?ItemColumn $owner): void
     {
-        $comment = $description ? self::DESCRIPTION_COMMENT : self::COMMENT;
         $body = $linePrefix === null ? $line : $linePrefix->body($line);
-        if ($body !== null && str_contains($body, '%%%') && preg_match($linePrefix === null ? $comment : '/^([ \t]*)(%{3,})/', $body, $match)) {
+        if ($body !== null && str_contains($body, '%%%') && preg_match($linePrefix === null ? self::COMMENT : '/^([ \t]*)(%{3,})/', $body, $match)) {
             $this->comment = $match[2];
             $this->prefix = $linePrefix ?? new FencePrefix($match[1], $owner);
             $this->indent = $this->prefix->indent;
