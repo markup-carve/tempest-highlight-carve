@@ -132,15 +132,16 @@ final readonly class CarveAttributeBlockPattern implements Pattern
      */
     private static function target(array $lines, int $index, FencePrefix $container): array
     {
+        $first = $index;
         do {
             $body = isset($lines[++$index]) ? $container->body($lines[$index]) : '';
             $blank = $body !== null && trim($body) === '';
             $inside = $body !== null && ($blank || FencePrefix::indentation($body) >= $container->indent);
         } while (!$blank && (preg_match('/^[ \t>]*%%(?!%)/', $lines[$index]) === 1 || ($inside && preg_match(self::ATTRIBUTES, $body) === 1)));
-        // At the end of the source the block may still be to come, as in a snippet.
-        $last = !isset($lines[$index]) || ($index === count($lines) - 1 && trim($lines[$index], " \t\r>") === '');
+        // In a snippet of attribute lines alone the block is still to come.
+        $alone = $first === 0 && (!isset($lines[$index]) || ($index === count($lines) - 1 && trim($lines[$index], " \t\r>") === ''));
 
-        return [$index, $last || ($inside && !$blank)];
+        return [$index, $alone || ($inside && !$blank)];
     }
 
     /**
