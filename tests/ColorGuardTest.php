@@ -172,6 +172,8 @@ final class ColorGuardTest extends TestCase
         yield 'C2-B-025 quote mark left of its description' => [":: T\n: > a\n> b\n\n:: U\n: > c\n  >\n  > d\n  > e\n> f", 'T a > b U c d e > f'];
         yield 'C2-B-081 quotes behind a label in a div or attached block' => ["::: note\n[^q]: > a\n:::\n\n- b\n+\n[^q]: > c", ': > a b : > c'];
         yield 'C2-I-101 shortcut over two lines of a quote' => ["> [ab\n> cd]\n\n- > > [ab\n  > > cd]\n\n[ab cd]: /u", 'ab cd ab cd'];
+        yield 'C2-I-036 attributes behind an empty block' => ["[a]{}{.b} [a]{.b}{}{.c} :kbd[a]{}{.b}\n\n::a[x]{}{.b}", '{} a {} x {}'];
+        yield 'attributes behind an empty block of other hosts' => ['*a*{}{.b} [a](u){}{.b} ^[a]{}{.b} `a`{}{.b}', '{}{.b} {}{.b} a {}{.b} {}{.b}'];
         yield 'typography' => ['a -- b --- c ... d --> e <= f != g (tm) h +- i', 'a b c d e f g h i'];
     }
 
