@@ -204,6 +204,8 @@ final class ColorGuardTest extends TestCase
         yield 'C2-B-084 text below a comment below an abbreviation' => ["*[HT]: a *b*\n%% n\n  *c* `d` [e](f){.g}\n\n*[HT]: a\n  *b*\n  %% n\n  *c*\n# d\n\n*[HT]: a\n%% n\n# d\n\n*[HT]: a\n%% n\n- d", 'a *b* a *b* # d a a d'];
         yield 'fences in a description in an item' => ["- :: t\n  : ```php {.x}\n    *a*\n    ```\n\n  : - ::: note {.x}\n      b\n      :::\n\n> 1. :: t\n>    : ```\n>      *c*\n>      ```\n\nd\n  : ```", 't b t d : ```'];
         yield 'C2-I-074 attributes behind an image with a caret' => ["![^a](b){.c} ![^a][r]{.c} ![^a [b]](c){.d}\n\n[^a](b){.c} ![^a]{.c} d\n\n[r]: /u", '^a [b] (b){.c} ! d'];
+        yield 'fence in a footnote below a byte order mark' => ["\xEF\xBB\xBF[^a]: ```php {.x}\n  *a*\n  ```\n\nb", "\xEF\xBB\xBF : b"];
+        yield 'div in a footnote below a byte order mark' => ["\xEF\xBB\xBF[^a]: ::: note {.x}\n  b\n  :::", "\xEF\xBB\xBF : b"];
         yield 'typography' => ['a -- b --- c ... d --> e <= f != g (tm) h +- i', 'a b c d e f g h i'];
     }
 
