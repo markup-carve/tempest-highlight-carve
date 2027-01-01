@@ -44,6 +44,9 @@ final class ColorGuardTest extends TestCase
         yield 'description shape below a break' => [":: t\n: d\n***\n: e", 't d : e'];
         yield 'description shape in a second quote' => ["> :: t\n> : d\n\n> : e", 't d : e'];
         yield 'items' => ["-{.a} a\n\n. b\n\na) c\n\nII. d", 'a b c II. d'];
+        yield 'C2-B-024 item shape in a quote below an item' => ["- a\n\n> text\n- b\n\n1. c\n\n> text\nmore\n2. d", 'a text - b c text more 2. d'];
+        yield 'item shapes in quotes below quoted and nested items' => ["- a\n  - b\n\n> text\n  - c\n\n> - d\n>\n> > e\n> - f", 'a b text - c d e - f'];
+        yield 'item below a quote in an item' => ["- a\n\n  > text\n- b", 'a text b'];
         yield 'item in lazy text' => ["text\n- a", 'text - a'];
         yield 'item shape in verse' => ["::: |\n- - a\n:::", '- - a'];
         yield 'item shape behind a quoted footnote label' => ['> [^1]: - a', ': - a'];
