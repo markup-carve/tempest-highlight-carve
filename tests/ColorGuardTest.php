@@ -137,6 +137,8 @@ final class ColorGuardTest extends TestCase
         yield 'definition with a bracket in its label' => ["[a[b]: /u\n  \"T\"\n# H", '[a[b]: /u "T" # H'];
         yield 'definition with an escaped bracket in its label' => ["[a\\]b]: /u\n  \"T\"", ''];
         yield 'link behind percent signs in alt text' => ['![a %% b](img.png)', ''];
+        yield 'C2-I-074 link behind percent signs in alt text' => ["![a %% b](img.png) c [d](e)\n\n![a\nb %% c][r] d [e](f)\n\n![a [b] %% c](u){.x} d", 'c a b %% c d a [b] %% c d'];
+        yield 'C2-I-024 comment behind an image opener without an image' => ["![a %% b] [c](d)\ne\n\n![a](b) %% [c](d)\n\n%% ![\na %% b](c)\n\n[a %% ]\nb](c) ![d](e)", '![a e a a b'];
         yield 'link shape over two cells' => ['| [a `]` | b](u) |', '[a b](u)'];
         yield 'backtick in a reference label' => ['[x][a`b] and `code` and [y](u)', 'and and'];
         yield 'comment in a reference label' => ["[t][`a` %% b]\n[x][][ %% ]", '[t][ ['];

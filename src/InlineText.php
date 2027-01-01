@@ -331,6 +331,8 @@ final class InlineText
         }
         $destinations = new LinkDestination($text);
         $brackets = $sigils = $images = [];
+        $alternatives = str_contains($text, '%%') && str_contains($text, '![') ? self::alternatives($text) : [];
+        $covered = 0;
         $lastRuns = $innermost = null;
         $at = 0;
         while (preg_match(self::ATOM, $text, $match, PREG_OFFSET_CAPTURE, $at) === 1) {
@@ -340,6 +342,7 @@ final class InlineText
             if ($atom === '[') {
                 $brackets[] = $innermost = $at;
                 $images[] = $offset > $before && $text[$offset - 1] === '!';
+                $covered = max($covered, $alternatives[$at] ?? 0);
                 $sigils[] = isset($this->leaves[$start + $offset]) ? '::' : ($offset > $before && preg_match(self::BRACKET_SIGIL, substr($text, max($before, $offset - 64), min($offset - $before, 64)), $name) === 1 ? $name[0] : null);
             } elseif ($atom === ']') {
                 $open = array_pop($brackets);
@@ -355,10 +358,7 @@ final class InlineText
                     continue;
                 }
                 // No tail follows a footnote or directive.
-                $close = $sigil === null && ($text[$at] ?? '') === '(' ? $destinations->end($at) : null;
-                if ($sigil === null && $close === null && ($text[$at] ?? '') === '[' && preg_match(self::REFERENCE_LABEL, $text, $label, 0, $at) === 1 && ($label[0] !== '[]' || strspn($text, " \t\r\n", $open) < $offset - $open)) {
-                    $close = $at + strlen($label[0]);
-                }
+                $close = $sigil === null ? self::tailEnd($text, $open, $at, $destinations) : null;
                 $attributes = $close === null && ($text[$at] ?? '') === '{' && preg_match(self::SPAN_ATTRIBUTES, $text, $match, 0, $at) === 1 ? $match[0] : null;
                 if ($close !== null) {
                     $this->mask($start + $at, $close - $at);
@@ -403,7 +403,7 @@ final class InlineText
                 $at = $close;
                 $this->hostEnds[$start + $at] = true;
             } elseif ($atom === '%%') {
-                if ($verse) {
+                if ($verse || $offset < $covered) {
                     continue;
                 }
                 $at = $offset + strcspn($text, "\n", $offset);
@@ -419,6 +419,51 @@ final class InlineText
                 $this->mask($start + $offset, strlen($atom));
             }
         }
+    }
+
+    /**
+     * The end of the destination or label at `$at`, behind the brackets whose text starts at `$open`.
+     */
+    private static function tailEnd(string $text, int $open, int $at, LinkDestination $destinations): ?int
+    {
+        $close = ($text[$at] ?? '') === '(' ? $destinations->end($at) : null;
+        if (($text[$at] ?? '') === '[' && preg_match(self::REFERENCE_LABEL, $text, $label, 0, $at) === 1 && ($label[0] !== '[]' || strspn($text, " \t\r\n", $open) < $at - 1 - $open)) {
+            $close = $at + strlen($label[0]);
+        }
+
+        return $close;
+    }
+
+    /**
+     * The end of each alternative text by its start, with every `%%` read as text: none of it is a comment (C2-I-074).
+     *
+     * @return array<int, int>
+     */
+    private static function alternatives(string $text): array
+    {
+        $destinations = new LinkDestination($text);
+        $ends = $brackets = [];
+        $lastRuns = self::lastRuns($text);
+        $at = 0;
+        while (preg_match(self::ATOM, $text, $match, PREG_OFFSET_CAPTURE, $at) === 1) {
+            [$atom, $offset] = $match[0];
+            $before = $at;
+            $at = $offset + strlen($atom);
+            if ($atom === '[') {
+                $brackets[] = [$at, $offset > $before && $text[$offset - 1] === '!'];
+            } elseif ($atom === ']' && $brackets !== []) {
+                [$open, $image] = array_pop($brackets);
+                $close = self::tailEnd($text, $open, $at, $destinations);
+                if ($image && $close !== null) {
+                    $ends[$open] = $offset;
+                }
+                $at = $close ?? $at;
+            } elseif ($atom[0] === '`' && ($lastRuns[strlen($atom)] ?? 0) > $offset) {
+                $at = LineShape::codeSpanEnd($text, $at, strlen($atom)) ?? $at;
+            }
+        }
+
+        return $ends;
     }
 
     /**
