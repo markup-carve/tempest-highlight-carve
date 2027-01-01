@@ -30,6 +30,11 @@ final class InlineText
      */
     private const string SPAN_ATTRIBUTES = '/\G(?:' . LineShape::ATTRIBUTE_BLOCK . '|\{ *\})/';
 
+    /**
+     * The start of an attribute block with an unquoted value, open for a quantifier.
+     */
+    private const string UNQUOTED_VALUE = '/\G\{ *[A-Za-z_][A-Za-z0-9_-]*=[^\s"\'\\\\|}]';
+
     private const string ATTRIBUTE_RUN = '/\G(?:' . LineShape::ATTRIBUTE_BLOCK . '|\{ *\})++/';
 
     /**
@@ -259,13 +264,17 @@ final class InlineText
             $hidden[$at] = strlen($marker);
         }
         ksort($hosts);
-        $until = 0;
+        $until = $unfinished = 0;
         foreach ($hosts as $at => $_) {
-            if ($at >= $until && ($this->source[$at] ?? '') === '{') {
-                $length = preg_match(self::ATTRIBUTE_RUN, $this->source, $run, 0, $at) === 1 ? strlen($run[0]) : 0;
-                $hidden[$at] = $length;
-                // A value without an end holds the hosts behind it up to a space.
-                $until = $at + ($length ?: strcspn($this->source, " \t\n}", $at));
+            // A value inside one that no brace ends has no end either.
+            if ($at < $until || ($this->source[$at] ?? '') !== '{' || ($at < $unfinished && preg_match(self::UNQUOTED_VALUE . '/', $this->source, $value, 0, $at) === 1)) {
+                continue;
+            }
+            if (preg_match(self::ATTRIBUTE_RUN, $this->source, $run, 0, $at) === 1) {
+                $hidden[$at] = strlen($run[0]);
+                $until = $at + $hidden[$at];
+            } elseif (preg_match(self::UNQUOTED_VALUE . '++/', $this->source, $value, 0, $at) === 1) {
+                $unfinished = $at + strlen($value[0]);
             }
         }
         foreach ($this->views() as $view) {
