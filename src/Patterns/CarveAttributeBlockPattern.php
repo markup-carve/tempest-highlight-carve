@@ -75,13 +75,20 @@ final readonly class CarveAttributeBlockPattern implements Pattern
         $inline = LineShape::inline($content);
         $defined = LineShape::linkDefinitions($content)->attributes;
         $bodies = null;
+        $target = 0;
         $matches = [];
         $offset = 0;
-        foreach (explode("\n", LineShape::text($content)->view(true)) as $line) {
+        $lines = explode("\n", LineShape::text($content)->view(true));
+        foreach ($lines as $index => $line) {
             if (str_contains($line, '{') && !$states[$offset]['opaque'] && preg_match_all(self::RUN, $line, $runs, PREG_OFFSET_CAPTURE)) {
                 $row = isset($rows[$offset]);
                 $cells = array_flip($rows[$offset] ?? []);
                 $block = !$row && !$states[$offset]['lazy'] && !$states[$offset]['lineBlock'] && (preg_match(self::LINE, $line) === 1 || (preg_match(self::BODY_LINE, $line) === 1 && isset(($bodies ??= array_flip(array_column((new CarveDefinitionBodyPattern())->match($content)['match'], 1)))[$offset])));
+                if ($block && $index >= $target) {
+                    $target = self::target($lines, $index);
+                }
+                // At the end of the source the block may still be to come, as in a snippet.
+                $block = $block && ($target >= count($lines) - 1 || trim($lines[$target], " \t\r>") !== '');
                 foreach ($runs[0] as [$run, $at]) {
                     if (!$block && !isset($defined[$offset + $at]) && !self::marksItem($line, $at, $states[$offset]['continues']) && !($at > 0 && str_contains(self::HOST_ENDS, $line[$at - 1]) && isset($inline->hostEnds()[$offset + $at])) && !($row && ($offset + $at > end($rows[$offset]) || self::opensCell($line, $at, $offset, $cells)))) {
                         continue;
@@ -110,6 +117,21 @@ final readonly class CarveAttributeBlockPattern implements Pattern
             && str_contains('-*.)', $line[$at - 1])
             && preg_match(self::PREFIX, $line, $prefix) === 1
             && $at < strlen($prefix[0]);
+    }
+
+    /**
+     * The index of the line whose block takes the attribute line at `$index`, which is text above a blank one (C2-B-092).
+     *
+     * @param array<int, string> $lines
+     * @param int $index
+     */
+    private static function target(array $lines, int $index): int
+    {
+        do {
+            $index++;
+        } while (isset($lines[$index]) && (preg_match('/^[ \t>]*%%(?!%)/', $lines[$index]) === 1 || preg_match(self::LINE, $lines[$index]) === 1));
+
+        return $index;
     }
 
     /**
