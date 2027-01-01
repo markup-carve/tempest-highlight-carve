@@ -170,6 +170,7 @@ final class ColorGuardTest extends TestCase
         yield 'C2-B-238 link behind the shape of a leaf extension' => ['::a[x](u) b', '::a b'];
         yield 'quote marks in a quote of a description' => [":: T\n: > a\n  > b\n\n:: U\n: - > c\n    > d\n\n> :: V\n> : > e\n>   > f", 'T a b U c d V e f'];
         yield 'C2-B-025 quote mark left of its description' => [":: T\n: > a\n> b\n\n:: U\n: > c\n  >\n  > d\n  > e\n> f", 'T a > b U c d e > f'];
+        yield 'C2-B-081 quotes behind a label in a div or attached block' => ["::: note\n[^q]: > a\n:::\n\n- b\n+\n[^q]: > c", ': > a b : > c'];
         yield 'typography' => ['a -- b --- c ... d --> e <= f != g (tm) h +- i', 'a b c d e f g h i'];
     }
 
