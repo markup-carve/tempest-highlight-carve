@@ -324,7 +324,7 @@ final class InlineText
             if ($atom === '[') {
                 $brackets[] = $innermost = $at;
                 $images[] = $offset > $before && $text[$offset - 1] === '!';
-                $sigils[] = $offset > $before && preg_match(self::BRACKET_SIGIL, substr($text, max($before, $offset - 64), min($offset - $before, 64))) === 1;
+                $sigils[] = $offset > $before && preg_match(self::BRACKET_SIGIL, substr($text, max($before, $offset - 64), min($offset - $before, 64)), $name) === 1 ? $name[0] : null;
             } elseif ($atom === ']') {
                 $open = array_pop($brackets);
                 $sigil = array_pop($sigils);
@@ -338,28 +338,31 @@ final class InlineText
 
                     continue;
                 }
-                $close = ($text[$at] ?? '') === '(' ? $destinations->end($at) : null;
-                if ($close === null && ($text[$at] ?? '') === '[' && preg_match(self::REFERENCE_LABEL, $text, $label, 0, $at) === 1 && ($label[0] !== '[]' || strspn($text, " \t\r\n", $open) < $offset - $open)) {
+                // No tail follows a footnote or directive. A leaf extension stands alone on its line, so its brackets do take one.
+                $tail = $sigil === null || str_starts_with($sigil, '::');
+                $close = $tail && ($text[$at] ?? '') === '(' ? $destinations->end($at) : null;
+                if ($tail && $close === null && ($text[$at] ?? '') === '[' && preg_match(self::REFERENCE_LABEL, $text, $label, 0, $at) === 1 && ($label[0] !== '[]' || strspn($text, " \t\r\n", $open) < $offset - $open)) {
                     $close = $at + strlen($label[0]);
                 }
                 $attributes = $close === null && ($text[$at] ?? '') === '{' && preg_match(self::SPAN_ATTRIBUTES, $text, $match, 0, $at) === 1 ? $match[0] : null;
                 if ($close !== null) {
                     $this->mask($start + $at, $close - $at);
                     $at = $close;
-                } elseif (!$sigil && $attributes === null && ($open !== $innermost || !$this->isShortcut(substr($text, $open, $offset - $open)))) {
+                    $sigil = null;
+                } elseif ($sigil === null && $attributes === null && ($open !== $innermost || !$this->isShortcut(substr($text, $open, $offset - $open)))) {
                     continue;
                 }
                 $this->links[] = [$start + $open, $start + $offset];
                 $this->hostEnds[$start + $at] = true;
                 if ($open !== $innermost || str_contains(substr($text, $open, $offset - $open), "\n")) {
-                    if (!$sigil) {
+                    if ($sigil === null) {
                         $opener = $image ? '![' : '[';
                         $this->linkTokens[] = [$opener, $start + $open - strlen($opener)];
                         $this->linkTokens[] = [substr($text, $offset, $at - $offset), $start + $offset];
                     }
-                } elseif ($attributes !== null && !$sigil) {
+                } elseif ($attributes !== null && $sigil === null) {
                     $this->spanTokens[] = [substr($text, $open - 1, $at - $open + 1) . $attributes, $start + $open - 1];
-                } elseif (!$sigil && (!$image || $at === $offset + 1)) {
+                } elseif ($sigil === null && (!$image || $at === $offset + 1)) {
                     $from = $image ? $open - 2 : $open - 1;
                     $this->linkTokens[] = [substr($text, $from, $at - $from), $start + $from];
                 }

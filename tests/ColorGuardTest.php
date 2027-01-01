@@ -166,6 +166,8 @@ final class ColorGuardTest extends TestCase
         yield 'C2-I-034 braces that are no attributes' => ['[a]{:en_US} [b]{.c', '[a]{:en_US} [b]{.c'];
         yield 'C2-B-092 attribute lines above a blank line' => ["{.a}\n{.b}\n\nx\n\n> {.c}\n>\n> y\n\n{.d}\n%% n\n\nz", '{.a} {.b} x {.c} y {.d} z'];
         yield 'attribute lines above a block' => ["{.a}\n{.b}\nx\n\n> {.c}\n> y\n\n{.d}\n%% n\nz\n\n- {.e}\n  w", 'x y z w'];
+        yield 'brackets behind a directive or inline footnote' => [':kbd[a][b]{.c} ^[n][b]{.c} :kbd[a](*b*) ^[n](/b/)', 'a n a ( ) n ( )'];
+        yield 'C2-B-238 link behind the shape of a leaf extension' => ['::a[x](u) b', '::a b'];
         yield 'typography' => ['a -- b --- c ... d --> e <= f != g (tm) h +- i', 'a b c d e f g h i'];
     }
 
