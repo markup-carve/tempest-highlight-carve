@@ -28,12 +28,12 @@ final class InlineText
     /**
      * The braces that make the brackets before them a span.
      */
-    private const string SPAN_ATTRIBUTES = '/\G(?:' . LineShape::ATTRIBUTE_BLOCK . '|\{\})/';
+    private const string SPAN_ATTRIBUTES = '/\G(?:' . LineShape::ATTRIBUTE_BLOCK . '|\{ *\})/';
 
     /**
      * An attribute sequence with an empty block in it, up to the last one.
      */
-    private const string EMPTY_BLOCKS = '/\G(?:(?:' . LineShape::ATTRIBUTE_BLOCK . ')*+\{\})++/';
+    private const string EMPTY_BLOCKS = '/\G(?:(?:' . LineShape::ATTRIBUTE_BLOCK . ')*+\{ *\})++/';
 
     /**
      * What makes the brackets behind it an inline footnote or directive.
@@ -370,8 +370,9 @@ final class InlineText
                 $this->hostEnds[$start + $at] = true;
                 if ($close === null && $sigil !== '^' && ($text[$at] ?? '') === '{' && preg_match(self::EMPTY_BLOCKS, $text, $blocks, 0, $at) === 1) {
                     // Only spans and directives take empty blocks. Each one starts a new run of blocks.
-                    for ($empty = strpos($blocks[0], '{}'); $empty !== false; $empty = strpos($blocks[0], '{}', $empty + 2)) {
-                        $this->hostEnds[$start + $at + $empty + 2] = true;
+                    preg_match_all('/\{ *\}/', $blocks[0], $empty, PREG_OFFSET_CAPTURE);
+                    foreach ($empty[0] as [$block, $from]) {
+                        $this->hostEnds[$start + $at + $from + strlen($block)] = true;
                     }
                 }
                 if ($open !== $innermost || str_contains(substr($text, $open, $offset - $open), "\n")) {
