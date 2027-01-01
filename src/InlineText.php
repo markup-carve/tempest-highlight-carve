@@ -18,9 +18,20 @@ final class InlineText
     private const string ATOM = '/\\\\[!-\/:-@\[-`{-~]|`++|(?<!\S)%%|\{%.*?%\}|<(?:[A-Za-z][A-Za-z0-9+.-]*+:[^\s<>`]*+|' . LineShape::EMAIL . ')>|[\[\]]/';
 
     /**
-     * The label behind the text of a reference, which is read literally (C2-I-076) but ends at a comment.
+     * The label behind the text of a reference, which is read literally (C2-I-076), or the empty pair of a collapsed
+     * one (C2-I-072). A comment in it leaves it open, and a label of spaces is none (C2-I-077 to C2-I-079).
      */
-    private const string REFERENCE_LABEL = '/\G\[(?!\^)(?:\\\\.|(?!(?<!\S)%%)[^\\\\\[\]\n])*+\]/';
+    private const string REFERENCE_LABEL = '/\G\[(?:(?![@^]|\s*+\])(?:\\\\.|(?!(?<!\S)%%)[^\\\\\]])++)?\]/s';
+
+    /**
+     * The braces that make the brackets before them a span.
+     */
+    private const string SPAN_ATTRIBUTES = '/\G(?:' . LineShape::ATTRIBUTE_BLOCK . '|\{\})/';
+
+    /**
+     * What makes the brackets behind it an inline footnote or directive.
+     */
+    private const string BRACKET_SIGIL = '/(?:\^|(?<![A-Za-z0-9_\/\\\\:]):[A-Za-z_][A-Za-z0-9_-]*(?<![_-]))$/';
 
     /**
      * How many levels of links and images in link text get a view. Deeper ones count as text of the last level, which
@@ -55,7 +66,7 @@ final class InlineText
     private array $masks = [];
 
     /**
-     * Start and end of the text of each link and image, inner ones first.
+     * Start and end of the text of each link, image, span, footnote and directive, inner ones first.
      *
      * @var list<array{int, int}>
      */
@@ -94,8 +105,9 @@ final class InlineText
      * @param string $source
      * @param array<int, array{end: int, verse: bool, rows: list<int>}> $regions
      * @param array<int, int> $quotes The bytes of the quote marks before continuation lines, by line offset.
+     * @param array<array-key, true> $labels The labels of the link definitions, as keys.
      */
-    public function __construct(private readonly string $source, array $regions, private readonly array $quotes)
+    public function __construct(private readonly string $source, array $regions, private readonly array $quotes, private readonly array $labels)
     {
         $this->modifier = preg_match('/[\x80-\xFF]/', $source) === 1 && preg_match('//u', $source) === 1 ? 'u' : '';
         foreach ($regions as $start => ['end' => $end, 'verse' => $verse, 'rows' => $separators]) {
@@ -231,25 +243,33 @@ final class InlineText
             return;
         }
         $destinations = new LinkDestination($text);
-        $brackets = [];
-        $lastRuns = null;
+        $brackets = $sigils = [];
+        $lastRuns = $innermost = null;
         $at = 0;
         while (preg_match(self::ATOM, $text, $match, PREG_OFFSET_CAPTURE, $at) === 1) {
             [$atom, $offset] = $match[0];
             $before = $at;
             $at = $offset + strlen($atom);
             if ($atom === '[') {
-                $brackets[] = $at;
+                $brackets[] = $innermost = $at;
+                $sigils[] = $offset > $before && preg_match(self::BRACKET_SIGIL, substr($text, max($before, $offset - 64), min($offset - $before, 64))) === 1;
             } elseif ($atom === ']') {
                 $open = array_pop($brackets);
+                $sigil = array_pop($sigils);
                 $close = $open !== null && ($text[$at] ?? '') === '(' ? $destinations->end($at) : null;
                 if ($close !== null) {
                     $this->links[] = [$start + $open, $start + $offset];
                     $this->destinationEnds[$start + $close] = true;
                     $this->mask($start + $at, $close - $at);
                     $at = $close;
-                } elseif ($open !== null && preg_match(self::REFERENCE_LABEL, $text, $label, 0, $at) === 1) {
+                } elseif ($open === null) {
+                    continue;
+                } elseif (preg_match(self::REFERENCE_LABEL, $text, $label, 0, $at) === 1 && ($label[0] !== '[]' || strspn($text, " \t\r\n", $open) < $offset - $open)) {
+                    $this->links[] = [$start + $open, $start + $offset];
+                    $this->mask($start + $at, strlen($label[0]));
                     $at += strlen($label[0]);
+                } elseif ($sigil || preg_match(self::SPAN_ATTRIBUTES, $text, $match, 0, $at) === 1 || ($open === $innermost && $this->isShortcut(substr($text, $open, $offset - $open)))) {
+                    $this->links[] = [$start + $open, $start + $offset];
                 }
             } elseif ($atom[0] === '`') {
                 $run = strlen($atom);
@@ -280,6 +300,15 @@ final class InlineText
                 $this->mask($start + $offset, strlen($atom));
             }
         }
+    }
+
+    /**
+     * Whether the text between brackets is a shortcut reference to a link definition (C2-I-072, C2-I-101).
+     * A label holds no bracket, so only the innermost pairs are asked.
+     */
+    private function isShortcut(string $text): bool
+    {
+        return $this->labels !== [] && !str_starts_with($text, '@') && isset($this->labels[LinkDefinition::fold($text)]);
     }
 
     /**
