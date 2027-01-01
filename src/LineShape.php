@@ -1142,7 +1142,7 @@ final class LineShape
             $this->captionable = false;
             $this->quotesAbove = $depth;
         }
-        if ($this->endsParagraph($body, $depth)) {
+        if ($this->endsParagraph($line, $body, $depth)) {
             $this->open = false;
         }
         $continues = $this->continuesParagraph($body, $line, $depth, $item);
@@ -1301,14 +1301,15 @@ final class LineShape
 
     /**
      * An entry of the open description list (C2-B-016), a caption of the image, math line or quote above (C2-B-017,
-     * C2-B-018) and a definition below a footnote end the paragraph. An abbreviation takes indented lines only (C2-B-084).
+     * C2-B-018) and a definition below a footnote end the paragraph, as does a blank line in its quote. An abbreviation takes indented lines only (C2-B-084).
      */
-    private function endsParagraph(string $body, int $depth): bool
+    private function endsParagraph(string $line, string $body, int $depth): bool
     {
         $first = self::firstChar($body);
 
         return ($first === ':' && $depth <= $this->quotes && $this->listsDescriptionsAt($depth, strspn($body, " \t")) && preg_match('/^[ \t]*::? [ \t]*\S/', $body) === 1)
             || ($first === '^' && (($this->captionable && $depth <= $this->quotesAbove) || $depth < min($this->quotes, $this->quotesAbove)) && preg_match('/^[ \t]*\^ [ \t]*\S/', $body) === 1)
+            || ($this->describedQuote !== null && $depth > $this->quotes && trim($body) === '' && $this->describedQuote->marks($line)[0] > 0)
             || ($this->abbreviation && ($depth > 0 || strspn($body, " \t") === 0))
             || ($depth === 0 && $this->inFootnote && $this->itemColumn !== null && str_contains($body, ']: ')
                 && (preg_match('/^(?:\*\[|\[\^)[^\]\n]+\]: /', $body) === 1 || preg_match(LinkDefinition::LINE, $body) === 1));
