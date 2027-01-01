@@ -31,6 +31,11 @@ final class InlineText
     private const string SPAN_ATTRIBUTES = '/\G(?:' . LineShape::ATTRIBUTE_BLOCK . '|\{\})/';
 
     /**
+     * An attribute sequence with an empty block in it, up to the last one.
+     */
+    private const string EMPTY_BLOCKS = '/\G(?:(?:' . LineShape::ATTRIBUTE_BLOCK . ')*+\{\})++/';
+
+    /**
      * What makes the brackets behind it an inline footnote or directive.
      */
     private const string BRACKET_SIGIL = '/(?:\^|(?<![A-Za-z0-9_\/\\\\:]):[A-Za-z_][A-Za-z0-9_-]*(?<![_-])|(?<!\S)::[A-Za-z_][A-Za-z0-9_-]*(?<![_-]))$/';
@@ -354,6 +359,12 @@ final class InlineText
                 }
                 $this->links[] = [$start + $open, $start + $offset];
                 $this->hostEnds[$start + $at] = true;
+                if ($close === null && $sigil !== '^' && ($text[$at] ?? '') === '{' && preg_match(self::EMPTY_BLOCKS, $text, $blocks, 0, $at) === 1) {
+                    // Only spans and directives take empty blocks. Each one starts a new run of blocks.
+                    for ($empty = strpos($blocks[0], '{}'); $empty !== false; $empty = strpos($blocks[0], '{}', $empty + 2)) {
+                        $this->hostEnds[$start + $at + $empty + 2] = true;
+                    }
+                }
                 if ($open !== $innermost || str_contains(substr($text, $open, $offset - $open), "\n")) {
                     if ($sigil === null) {
                         $opener = $image ? '![' : '[';
