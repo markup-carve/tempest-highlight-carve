@@ -191,6 +191,7 @@ final class ColorGuardTest extends TestCase
         yield 'next description below a quoted paragraph' => [":: t\n: > a\n\n  > b\n: > c", 't a b c'];
         yield 'fences in a description' => [":: t\n: ```php\n  *x*\n  ```\n  a\n: > ```php {.x}\n  > *x*\n  > ```\n  > b\n: - %%%\n    x\n    %%%\n    c\n: ::: note\n  d\n  :::", 't a b c d'];
         yield 'C2-B-092 attribute lines at the end of the source' => ["a\n\n{.b}\n\n:: t\n: {.c}\n  {.d}", 'a {.b} t {.c} {.d}'];
+        yield 'definitions below a div in a description' => [":: t\n: ::: note\n  a\n  :::\n\n[r]: /u\n\n:: t\n: ::: |\n  *b* %% c\n  :::\n\n[^n]: ::: note\n  d\n  :::", 't a t %% c d'];
         yield 'typography' => ['a -- b --- c ... d --> e <= f != g (tm) h +- i', 'a b c d e f g h i'];
     }
 
