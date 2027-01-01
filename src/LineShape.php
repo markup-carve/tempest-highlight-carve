@@ -1306,7 +1306,7 @@ final class LineShape
     {
         $first = self::firstChar($body);
 
-        return ($first === ':' && $depth === $this->quotes && $this->listsDescriptionsAt($depth, strspn($body, " \t")) && preg_match('/^[ \t]*::? [ \t]*\S/', $body) === 1)
+        return ($first === ':' && $depth <= $this->quotes && $this->listsDescriptionsAt($depth, strspn($body, " \t")) && preg_match('/^[ \t]*::? [ \t]*\S/', $body) === 1)
             || ($first === '^' && (($this->captionable && $depth <= $this->quotesAbove) || $depth < min($this->quotes, $this->quotesAbove)) && preg_match('/^[ \t]*\^ [ \t]*\S/', $body) === 1)
             || ($this->abbreviation && ($depth > 0 || strspn($body, " \t") === 0))
             || ($depth === 0 && $this->inFootnote && $this->itemColumn !== null && str_contains($body, ']: ')
