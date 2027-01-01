@@ -107,11 +107,11 @@ final class LineShape
     private const FOOTNOTE_PREFIX = '/^\[\^[^\]]++\]: +(?:> *)*$/';
 
     /**
-     * One item marker or footnote label with the spaces and task box behind it.
+     * One item marker with its task box, or a footnote label at the start of a line (C2-B-081), and the spaces behind it.
      *
      * @var string
      */
-    public const ITEM_OPENER = '(?:' . self::ITEM_MARKER . '(?:' . self::TASK_BOX . ' )?|\[\^[^\]\n]+\]: )[ \t]*+';
+    public const ITEM_OPENER = '(?:' . self::ITEM_MARKER . '(?:' . self::TASK_BOX . ' )?|(?<![^\n])\[\^[^\]\n]+\]: )[ \t]*+';
 
     /**
      * Code and div opener heads that leave an attribute slot at the end of the line (C2-B-119, C2-B-122, C2-B-254):
@@ -289,6 +289,11 @@ final class LineShape
      * @var string
      */
     private const CONTAINERS = '/^' . self::CONTAINER_PREFIX . '/';
+
+    /**
+     * @var string
+     */
+    private const INNER_LABEL = '/^' . self::CONTAINER_PREFIX . '[ \t]*+\K(?<!^)\[\^(?=[^\]\n]+\]: )/';
 
     /**
      * @var string
@@ -1044,6 +1049,11 @@ final class LineShape
 
             return;
         }
+        $label = $inside ? null : $this->textLabel($line);
+        if ($label !== null) {
+            // No block opens behind it.
+            $line = substr_replace($line, "\x01\x01", $label, 2);
+        }
         $bom = $row === 0 && str_starts_with($line, "\xEF\xBB\xBF") ? 3 : 0;
         $this->readBlock(substr($line, $bom), $offset, $inside, $bom, $rowAbove);
         if (!$inside && !$this->lines[$offset]['continues'] && str_contains($line, '|')) {
@@ -1055,6 +1065,25 @@ final class LineShape
         }
         $this->inlineOpen = $inlineOpen;
         $this->trackInline($line, $offset, $inside);
+        if ($label === 0) {
+            $this->lines[$offset]['lazy'] = $this->lines[$offset]['continues'] = true;
+        }
+    }
+
+    /**
+     * The offset of a footnote label that defines nothing: only one at the start of a line outside divs and attached
+     * blocks does (C2-B-081).
+     */
+    private function textLabel(string $line): ?int
+    {
+        if (!str_contains($line, '[^')) {
+            return null;
+        }
+        if (($this->divs > 0 || $this->region !== '') && preg_match('/^\[\^[^\]\n]+\]: /', $line) === 1) {
+            return 0;
+        }
+
+        return preg_match(self::INNER_LABEL, $line, $label, PREG_OFFSET_CAPTURE) === 1 ? $label[0][1] : null;
     }
 
     private function readBlock(string $line, int $offset, bool $inside, int $bom, bool $rowAbove): void
@@ -1182,8 +1211,7 @@ final class LineShape
         $start = $line[$bom] === '|' ? $bom : $this->rowStart($line);
         $row = substr($line, $start);
         $separators = $line[$bom] === '|' ? $this->separators : TableRow::separators($rowAbove ? self::continuationRow($row) : $row);
-        // A footnote definition opens only at the start of a line.
-        if ($separators === null || preg_match('/\S[ \t]+\[\^[^\]\n]+\]:[ \t]/', (string)preg_replace('/' . self::ATTRIBUTE_BLOCK . '/', '', substr($line, 0, $start))) === 1) {
+        if ($separators === null) {
             return;
         }
         $this->rowAbove = $this->captionable = true;
@@ -1410,7 +1438,8 @@ final class LineShape
         }
         $this->labelPrefix = $prefix;
         if ($this->headingLabel && !str_starts_with($rest, '%%')) {
-            $this->headingLines[$offset + strlen($line) - strlen($rest)] = $rest;
+            $at = $offset + strlen($line) - strlen($rest);
+            $this->headingLines[$at] = substr($this->content, $at, strlen($rest));
         }
 
         return true;
