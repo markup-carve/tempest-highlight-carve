@@ -780,7 +780,7 @@ final class LineShape
      */
     public static function container(string $content, int $offset, string $item): FencePrefix
     {
-        preg_match(self::CONTAINERS, $item, $prefix);
+        preg_match(self::CONTAINERS, $offset === 0 && str_starts_with($item, "\xEF\xBB\xBF") ? substr($item, 3) : $item, $prefix);
 
         return new FencePrefix($prefix[0] ?? '', self::scan($content)->attributeOwners[$offset] ?? null);
     }
