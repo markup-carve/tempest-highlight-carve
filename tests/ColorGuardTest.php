@@ -128,8 +128,8 @@ final class ColorGuardTest extends TestCase
         yield 'definition with its tail on one line' => ["[r]: /u\n 'T' {.c}\n- a", 'a'];
         yield 'second tail of a definition' => ["[r]: /u \"T\"\n  \"U\"", '"U"'];
         yield 'text below a definition and a comment' => ["[r]: /u\n%% c\n  \"T\"", '"T"'];
-        yield 'tail shape below a definition shape in a div' => ["::: note\n[r]: /u\n  \"T\"\n:::", '/u "T"'];
-        yield 'definition shape in an attached block' => ["- a\n+\n[r]: /u\n  \"T\"\n# H", 'a /u "T" # H'];
+        yield 'tail shape below a definition shape in a div' => ["::: note\n[r]: /u\n  \"T\"\n:::", '[r]: /u "T"'];
+        yield 'definition shape in an attached block' => ["- a\n+\n[r]: /u\n  \"T\"\n# H", 'a [r]: /u "T" # H'];
         yield 'definition with a bracket in its label' => ["[a[b]: /u\n  \"T\"\n# H", '[a[b]: /u "T" # H'];
         yield 'definition with an escaped bracket in its label' => ["[a\\]b]: /u\n  \"T\"", ''];
         yield 'link behind percent signs in alt text' => ['![a %% b](img.png)', ''];
@@ -149,7 +149,9 @@ final class ColorGuardTest extends TestCase
         yield 'open bracket before a comment in a cell' => ['| :kbd[a %% b | c] ^[d] |', ':kbd[a c] d'];
         yield 'brackets in a trailing comment' => ["a %% ^[b\nc ^[d] e]", 'a c d e]'];
         yield 'note shapes' => ['x \^[a] ^[b ^[c] d] ^[e', 'x [a] b ^[c] d ^[e'];
-        yield 'definition shapes' => ["::: note\n[r]: /u {.c}\n:::\n\n[r]: /u  {.c}", '/u {.c} /u {.c}'];
+        yield 'definition shapes' => ["::: note\n[r]: /u {.c}\n:::\n\n[r]: /u  {.c}", '[r]: /u {.c} [r]: /u {.c}'];
+        yield 'C2-B-081 definitions in a div' => ["::: note\n[^a]: b\n\n*[HT]: c\n:::\n\n[r]: /u", ': b *[HT]: c'];
+        yield 'C2-B-083 definition shape with more text' => ['[r]: /u v', '[r]: /u v'];
         yield 'typography' => ['a -- b --- c ... d --> e <= f != g (tm) h +- i', 'a b c d e f g h i'];
     }
 

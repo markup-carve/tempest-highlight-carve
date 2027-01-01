@@ -30,6 +30,13 @@ final class LinkDefinition
     public private(set) array $attributes = [];
 
     /**
+     * The offsets of the lines that open a definition, as keys.
+     *
+     * @var array<int, true>
+     */
+    public private(set) array $lines = [];
+
+    /**
      * The labels, folded (C2-I-079), as keys.
      *
      * @var array<array-key, true>
@@ -50,6 +57,7 @@ final class LinkDefinition
         if (preg_match(self::LINE, $line, $match, PREG_OFFSET_CAPTURE | PREG_UNMATCHED_AS_NULL) !== 1) {
             return;
         }
+        $this->lines[$offset] = true;
         $this->labels[self::fold((string)$match['label'][0])] = true;
         $this->record($match['value'], $match['attributes'], $offset);
         $this->takesAttributes = $match['attributes'][0] === null;
