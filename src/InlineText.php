@@ -214,14 +214,19 @@ final class InlineText
     {
         if (!$this->hostsComplete) {
             $this->hostsComplete = true;
+            $emphasis = [];
             foreach ((new CarveLanguage())->getPatterns() as $pattern) {
                 $type = $pattern->getTokenType();
                 if ($type === TokenTypeEnum::GENERIC || ($type === TokenTypeEnum::ATTRIBUTE && $pattern instanceof CarvePattern)) {
                     foreach ($pattern->match($this->source)['match'] ?? [] as [$value, $offset]) {
                         $this->hostEnds[$offset + strlen($value)] = true;
                     }
+                    if ($pattern instanceof CarvePattern) {
+                        $emphasis[] = $pattern->getPattern();
+                    }
                 }
             }
+            $this->addJoinedHosts($emphasis);
             preg_match_all('/(?<![A-Za-z0-9]):[A-Za-z0-9+_-]++:(?=\{)/', $this->source, $symbols, PREG_OFFSET_CAPTURE);
             foreach ($symbols[0] as [$value, $offset]) {
                 $this->hostEnds[$offset + strlen($value)] = true;
@@ -229,6 +234,34 @@ final class InlineText
         }
 
         return $this->hostEnds;
+    }
+
+    /**
+     * The ends of emphasis over more than one line of a paragraph, where attributes follow that have no host yet.
+     *
+     * @param list<string> $patterns
+     */
+    private function addJoinedHosts(array $patterns): void
+    {
+        preg_match_all('/(?:[*\/]|[*\/_~=+-]\})\K\{/', $this->source, $blocks, PREG_OFFSET_CAPTURE);
+        if (array_diff_key(array_column($blocks[0], 0, 1), $this->hostEnds) === []) {
+            return;
+        }
+        $lines = LineShape::joinedLines($this->source);
+        foreach ($this->views() as $view) {
+            $length = strlen($view);
+            foreach ($lines as $line => $_) {
+                for ($at = $line - 1, $end = min($length, $line + ($this->quotes[$line] ?? 0)); $at < $end; $at++) {
+                    $view[$at] = ' ';
+                }
+            }
+            foreach ($patterns as $pattern) {
+                preg_match_all($pattern . $this->modifier, $view, $found, PREG_OFFSET_CAPTURE);
+                foreach ($found['match'] as [$value, $offset]) {
+                    $this->hostEnds[$offset + strlen($value)] = true;
+                }
+            }
+        }
     }
 
     /**

@@ -160,6 +160,8 @@ final class ColorGuardTest extends TestCase
         yield 'C2-B-083 definition shape with more text' => ['[r]: /u v', '[r]: /u v'];
         yield 'C2-I-036 attributes behind a lone mark' => ['a*{.b} a>{.b} a]{.b} a/{.b} a`{.b} a}{.b} </#a>{.b} a:b:{.b}', 'a*{.b} a>{.b} a]{.b} a/{.b} a`{.b} a}{.b} {.b} a:b:{.b}'];
         yield 'C2-I-036 attributes behind hosts' => ['*a*{.b} {=a=}{.b} {^a^}{.b} {+a+}{.b}{.c} `a`{.b} $`a`{.b} [a][r]{.b} ![a](u){.b} <a:b>{.b} [^a]{.b} ^[a]{.b} :a:{.b} :kbd[a]{.b} x', 'a :a: a x'];
+        yield 'C2-I-036 attributes behind emphasis over two lines' => ["*a\nb*{.c} d\n\n> /a\n> b/{.c} {=a\n> b=}{.c} d\n\n- [*a\n  b*{.c}](u)", '*a b* d /a b/ {=a b=} d *a b*'];
+        yield 'attributes behind marks in two blocks' => ["*a\n\nb*{.c}\n\n- *a\n- b*{.c}\n\n| *a |\n| b*{.c} |", '*a b*{.c} *a b*{.c} *a b*{.c}'];
         yield 'attributes behind hosts in verse and cells' => ["::: |\na*{.b} *a*{.c} {+a+}{.d}\n:::\n\n| a*{.b} | *a*{.b} |{.c}", 'a*{.b} a*{.b}'];
         yield 'attributes behind a number' => ['1){.a} x', 'x'];
         yield 'strong in emphasis' => ['/*a b*/, /*c /d/ e*/{.x} and x/*.js, y/*.css or /* f */', ', and x/*.js, y/*.css or /* f */'];
