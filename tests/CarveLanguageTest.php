@@ -108,7 +108,7 @@ final class CarveLanguageTest extends TestCase
         yield 'C2-B-123 quote marks that hold a line block keep their color' => ["> ::: |\n> > three\n> :::\n", 'hl-property">&gt;</span> &gt; three', true];
 
         foreach (["---yaml\n", "Text\n\n---yaml\n"] as $opener) {
-            yield 'metadata payload is literal below ' . $opener => [$opener . "# foo\n- item\nurl: *var*\n```txt\n%%%\n---\n# Heading\n", "<span class=\"carve-code\"># foo</span>\n<span class=\"carve-code\">- item</span>\n<span class=\"carve-code\">url: *var*</span>\n<span class=\"carve-code\">```txt</span>\n<span class=\"carve-code\">%%%</span>\n", true];
+            yield 'metadata payload is literal below ' . $opener => [$opener . "# foo\n- item\nurl: *var*\n```txt\n%%%\n---\n# Heading\n", "<span class=\"hl-comment\"># foo</span>\n<span class=\"hl-comment\">- item</span>\n<span class=\"hl-comment\">url: *var*</span>\n<span class=\"hl-comment\">```txt</span>\n<span class=\"hl-comment\">%%%</span>\n", true];
         }
 
         yield 'a fence run in metadata does not hide a definition' => ["---yaml\n```\n---\n\n:: a\n: b\n", 'hl-property">:</span> b', true];
@@ -244,7 +244,7 @@ final class CarveLanguageTest extends TestCase
         yield 'U-065 bare underline removed' => ["an _underlined_ word\n", 'hl-generic', false];
         yield 'U-066 bare strike removed' => ["a ~struck~ word\n", 'hl-generic', false];
         yield 'U-067 bare mark removed' => ["a =marked= word\n", 'hl-generic', false];
-        yield 'U-068 old combined order removed' => ["/*bold italic*/\n", 'hl-generic">/*bold italic*/', false];
+        yield 'C2-I-008 strong in emphasis' => ["/*bold italic*/\n", 'hl-generic">/*bold italic*/', true];
         yield 'U-069 substitution removed' => ["{~old~>new~}\n", 'hl-property', false];
         yield 'U-101 equals heading' => ["= Heading\n", 'hl-keyword', true];
         yield 'U-103 letter marker one space' => ["a. one\n", 'hl-property">a.', true];
@@ -280,6 +280,7 @@ final class CarveLanguageTest extends TestCase
         yield 'csv fence after a fence with an indented closer' => ["```php\necho 1;\n  ```\n\n```csv\nx,y\n```\n", '<span class="hl-variable">x</span><span class="hl-property">,</span>', true];
         yield 'fence language that starts with csv' => ["```csvx\nx,y\n```\n", 'hl-property', false];
         yield 'frontmatter closer' => ["---\ntitle: x\n---\n\nText\n", "title: x</span>\n<span class=\"hl-comment\">---</span>", true];
+        yield 'front matter payload' => ["---\ntitle: *A*\n---\n\nx", '<span class="hl-comment">title: *A*</span>', true];
         yield 'typed metadata closer' => ["Text\n\n---toml\na = 1\n---\n", "a = 1</span>\n<span class=\"hl-comment\">---</span>", true];
         yield 'C2-B-232 typed metadata after line 1' => ["Text\n\n---toml\na = 1\n---\n", 'hl-comment">---toml', true];
         yield 'C2-B-232 typed opener below paragraph text' => ["Text\n---toml\n", 'hl-comment', false];

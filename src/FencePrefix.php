@@ -85,17 +85,28 @@ final class FencePrefix
 
     public function body(string $line): ?string
     {
+        [$depth, $at] = $this->marks($line);
+
+        return $depth === $this->depth ? substr($line, $at) : null;
+    }
+
+    /**
+     * How many of the quote marks `$line` has, and the bytes they take.
+     *
+     * @return array{int, int}
+     */
+    public function marks(string $line): array
+    {
         $at = 0;
-        foreach ($this->columns as $minimum) {
+        foreach ($this->columns as $depth => $minimum) {
             $spaces = strspn($line, " \t", $at);
             $column = self::column(substr($line, $at, $spaces));
-            $at += $spaces;
-            if ($column < $minimum || !preg_match('/\G>(?: |(?=\r?$))/', $line, $marker, 0, $at)) {
-                return null;
+            if ($column < $minimum || !preg_match('/\G>(?: |(?=\r?$))/', $line, $marker, 0, $at + $spaces)) {
+                return [$depth, $at];
             }
-            $at += strlen($marker[0]);
+            $at += $spaces + strlen($marker[0]);
         }
 
-        return substr($line, $at);
+        return [$this->depth, $at];
     }
 }

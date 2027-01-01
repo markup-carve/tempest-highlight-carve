@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace MarkupCarve\TempestHighlight;
 
+use Tempest\Highlight\Tokens\TokenTypeEnum;
+
 /**
  * Code spans and comments, matched inside the inline content that holds them: a paragraph or label with its
  * continuation lines, a line of verse or one table cell.
@@ -18,9 +20,25 @@ final class InlineText
     private const string ATOM = '/\\\\[!-\/:-@\[-`{-~]|`++|(?<!\S)%%|\{%.*?%\}|<(?:[A-Za-z][A-Za-z0-9+.-]*+:[^\s<>`]*+|' . LineShape::EMAIL . ')>|[\[\]]/';
 
     /**
-     * The label behind the text of a reference, which is read literally (C2-I-076) but ends at a comment.
+     * The label behind the text of a reference, which is read literally (C2-I-076), or the empty pair of a collapsed
+     * one (C2-I-072). A comment in it leaves it open, and a label of spaces is none (C2-I-077 to C2-I-079).
      */
-    private const string REFERENCE_LABEL = '/\G\[(?!\^)(?:\\\\.|(?!(?<!\S)%%)[^\\\\\[\]\n])*+\]/';
+    private const string REFERENCE_LABEL = '/\G\[(?:(?![@^]|\s*+\])(?:\\\\.|(?!(?<!\S)%%)[^\\\\\]])++)?\]/s';
+
+    /**
+     * The braces that make the brackets before them a span.
+     */
+    private const string SPAN_ATTRIBUTES = '/\G(?:' . LineShape::ATTRIBUTE_BLOCK . '|\{ *\})/';
+
+    /**
+     * An attribute sequence with an empty block in it, up to the last one.
+     */
+    private const string EMPTY_BLOCKS = '/\G(?:(?:' . LineShape::ATTRIBUTE_BLOCK . ')*+\{ *\})++/';
+
+    /**
+     * What makes the brackets behind it an inline footnote or directive.
+     */
+    private const string BRACKET_SIGIL = '/(?:\^|(?<![A-Za-z0-9_\/\\\\:]):[A-Za-z_][A-Za-z0-9_-]*(?<![_-]))\z/';
 
     /**
      * How many levels of links and images in link text get a view. Deeper ones count as text of the last level, which
@@ -55,18 +73,41 @@ final class InlineText
     private array $masks = [];
 
     /**
-     * Start and end of the text of each link and image, inner ones first.
+     * Start and end of the text of each link, image, span, footnote and directive, inner ones first.
      *
      * @var list<array{int, int}>
      */
     private array $links = [];
 
     /**
-     * The offsets behind link and image destinations, as keys.
+     * The offsets behind what a glued attribute block attaches to (C2-I-036), as keys. Emphasis, braced spans and
+     * symbols are missing until `hostEnds()` adds them.
      *
      * @var array<int, true>
      */
-    public private(set) array $destinationEnds = [];
+    private array $hostEnds = [];
+
+    /**
+     * Links and references: the whole source, or the brackets and the tail where the text holds brackets or goes over
+     * more than one line. Brackets of such a span or image are among them.
+     *
+     * @var list<array{string, int}>
+     */
+    public private(set) array $linkTokens = [];
+
+    /**
+     * The other spans with their first attribute block.
+     *
+     * @var list<array{string, int}>
+     */
+    public private(set) array $spanTokens = [];
+
+    private bool $hostsComplete = false;
+
+    /**
+     * @var array<string, list<array{string, int}>>
+     */
+    private array $matches = [];
 
     /**
      * @var list<string>|null
@@ -92,13 +133,25 @@ final class InlineText
 
     /**
      * @param string $source
-     * @param array<int, array{end: int, verse: bool, rows: list<int>}> $regions
+     * @param array<int, array{end: int, verse: bool, rows: list<int>, literal: bool}> $regions
      * @param array<int, int> $quotes The bytes of the quote marks before continuation lines, by line offset.
+     * @param array<array-key, true> $labels The labels of the link definitions, as keys.
+     * @param array<int, mixed> $leaves The offsets of the opening brackets of leaf extensions, as keys.
      */
-    public function __construct(private readonly string $source, array $regions, private readonly array $quotes)
-    {
+    public function __construct(
+        private readonly string $source,
+        array $regions,
+        private readonly array $quotes,
+        private readonly array $labels,
+        private readonly array $leaves,
+    ) {
         $this->modifier = preg_match('/[\x80-\xFF]/', $source) === 1 && preg_match('//u', $source) === 1 ? 'u' : '';
-        foreach ($regions as $start => ['end' => $end, 'verse' => $verse, 'rows' => $separators]) {
+        foreach ($regions as $start => ['end' => $end, 'verse' => $verse, 'rows' => $separators, 'literal' => $literal]) {
+            if ($literal) {
+                $this->mask($start, $end - $start);
+
+                continue;
+            }
             foreach ($separators as $separator) {
                 $this->read($start, $separator, $verse);
                 $this->masks[] = [$separator, "\n"];
@@ -130,6 +183,52 @@ final class InlineText
         }
 
         return $this->views;
+    }
+
+    /**
+     * The matches of `$pattern` in the views. Attribute blocks ask for those of emphasis too, so they are kept.
+     *
+     * @return list<array{string, int}>
+     */
+    public function matches(string $pattern): array
+    {
+        if (!isset($this->matches[$pattern])) {
+            $matches = [];
+            foreach ($this->views() as $view) {
+                preg_match_all($pattern . $this->modifier, $view, $found, PREG_OFFSET_CAPTURE);
+                foreach ($found['match'] as [$value, $offset]) {
+                    // Tempest renders the matched value itself, and the view hides parts of it.
+                    $matches[] = [substr($this->source, $offset, strlen($value)), $offset];
+                }
+            }
+            $this->matches[$pattern] = $matches;
+        }
+
+        return $this->matches[$pattern];
+    }
+
+    /**
+     * @return array<int, true>
+     */
+    public function hostEnds(): array
+    {
+        if (!$this->hostsComplete) {
+            $this->hostsComplete = true;
+            foreach ((new CarveLanguage())->getPatterns() as $pattern) {
+                $type = $pattern->getTokenType();
+                if ($type === TokenTypeEnum::GENERIC || ($type === TokenTypeEnum::ATTRIBUTE && $pattern instanceof CarvePattern)) {
+                    foreach ($pattern->match($this->source)['match'] ?? [] as [$value, $offset]) {
+                        $this->hostEnds[$offset + strlen($value)] = true;
+                    }
+                }
+            }
+            preg_match_all('/(?<![A-Za-z0-9]):[A-Za-z0-9+_-]++:(?=\{)/', $this->source, $symbols, PREG_OFFSET_CAPTURE);
+            foreach ($symbols[0] as [$value, $offset]) {
+                $this->hostEnds[$offset + strlen($value)] = true;
+            }
+        }
+
+        return $this->hostEnds;
     }
 
     /**
@@ -231,25 +330,62 @@ final class InlineText
             return;
         }
         $destinations = new LinkDestination($text);
-        $brackets = [];
-        $lastRuns = null;
+        $brackets = $sigils = $images = [];
+        $lastRuns = $innermost = null;
         $at = 0;
         while (preg_match(self::ATOM, $text, $match, PREG_OFFSET_CAPTURE, $at) === 1) {
             [$atom, $offset] = $match[0];
             $before = $at;
             $at = $offset + strlen($atom);
             if ($atom === '[') {
-                $brackets[] = $at;
+                $brackets[] = $innermost = $at;
+                $images[] = $offset > $before && $text[$offset - 1] === '!';
+                $sigils[] = isset($this->leaves[$start + $offset]) ? '::' : ($offset > $before && preg_match(self::BRACKET_SIGIL, substr($text, max($before, $offset - 64), min($offset - $before, 64)), $name) === 1 ? $name[0] : null);
             } elseif ($atom === ']') {
                 $open = array_pop($brackets);
-                $close = $open !== null && ($text[$at] ?? '') === '(' ? $destinations->end($at) : null;
+                $sigil = array_pop($sigils);
+                $image = array_pop($images) === true;
+                if ($open === null) {
+                    continue;
+                }
+                if ($text[$open] === '^') {
+                    // C2-I-087: a footnote reference takes no tail.
+                    $this->hostEnds[$start + $at] = true;
+
+                    continue;
+                }
+                // No tail follows a footnote or directive.
+                $close = $sigil === null && ($text[$at] ?? '') === '(' ? $destinations->end($at) : null;
+                if ($sigil === null && $close === null && ($text[$at] ?? '') === '[' && preg_match(self::REFERENCE_LABEL, $text, $label, 0, $at) === 1 && ($label[0] !== '[]' || strspn($text, " \t\r\n", $open) < $offset - $open)) {
+                    $close = $at + strlen($label[0]);
+                }
+                $attributes = $close === null && ($text[$at] ?? '') === '{' && preg_match(self::SPAN_ATTRIBUTES, $text, $match, 0, $at) === 1 ? $match[0] : null;
                 if ($close !== null) {
-                    $this->links[] = [$start + $open, $start + $offset];
-                    $this->destinationEnds[$start + $close] = true;
                     $this->mask($start + $at, $close - $at);
                     $at = $close;
-                } elseif ($open !== null && preg_match(self::REFERENCE_LABEL, $text, $label, 0, $at) === 1) {
-                    $at += strlen($label[0]);
+                } elseif ($sigil === null && $attributes === null && ($open !== $innermost || !$this->isShortcut(substr($text, $open, $offset - $open), $start + $open))) {
+                    continue;
+                }
+                $this->links[] = [$start + $open, $start + $offset];
+                $this->hostEnds[$start + $at] = true;
+                if ($close === null && $sigil !== '^' && ($text[$at] ?? '') === '{' && preg_match(self::EMPTY_BLOCKS, $text, $blocks, 0, $at) === 1) {
+                    // Only spans and directives take empty blocks. Each one starts a new run of blocks.
+                    preg_match_all('/\{ *\}/', $blocks[0], $empty, PREG_OFFSET_CAPTURE);
+                    foreach ($empty[0] as [$block, $from]) {
+                        $this->hostEnds[$start + $at + $from + strlen($block)] = true;
+                    }
+                }
+                if ($open !== $innermost || str_contains(substr($text, $open, $offset - $open), "\n")) {
+                    if ($sigil === null) {
+                        $opener = $image ? '![' : '[';
+                        $this->linkTokens[] = [$opener, $start + $open - strlen($opener)];
+                        $this->linkTokens[] = [substr($text, $offset, $at - $offset), $start + $offset];
+                    }
+                } elseif ($attributes !== null && $sigil === null) {
+                    $this->spanTokens[] = [substr($text, $open - 1, $at - $open + 1) . $attributes, $start + $open - 1];
+                } elseif ($sigil === null && (!$image || $at === $offset + 1)) {
+                    $from = $image ? $open - 2 : $open - 1;
+                    $this->linkTokens[] = [substr($text, $from, $at - $from), $start + $from];
                 }
             } elseif ($atom[0] === '`') {
                 $run = strlen($atom);
@@ -265,6 +401,7 @@ final class InlineText
                 }
                 $this->code($start + $offset, $start + $close, $sigil);
                 $at = $close;
+                $this->hostEnds[$start + $at] = true;
             } elseif ($atom === '%%') {
                 if ($verse) {
                     continue;
@@ -276,10 +413,30 @@ final class InlineText
             } else {
                 if ($atom[0] === '{') {
                     $this->bracedComments[] = [$atom, $start + $offset];
+                } elseif ($atom[0] === '<') {
+                    $this->hostEnds[$start + $at] = true;
                 }
                 $this->mask($start + $offset, strlen($atom));
             }
         }
+    }
+
+    /**
+     * Whether the text between brackets is a shortcut reference to a link definition (C2-I-072, C2-I-101).
+     * A label holds no bracket, so only the innermost pairs are asked, and no quote marks of its lines (C2-I-101).
+     */
+    private function isShortcut(string $text, int $start): bool
+    {
+        if ($this->labels === [] || str_starts_with($text, '@')) {
+            return false;
+        }
+        $label = '';
+        foreach (explode("\n", $text) as $line) {
+            $label .= substr($line, $label === '' ? 0 : $this->quotes[$start] ?? 0) . "\n";
+            $start += strlen($line) + 1;
+        }
+
+        return isset($this->labels[LinkDefinition::fold($label)]);
     }
 
     /**

@@ -153,7 +153,7 @@ class CarveLanguage extends BaseLanguage
                 $pattern instanceof CarveStrikePattern => new CarvePattern('(?<match>\\{~[^}\\n]+~\\})', T::GENERIC, inline: true),
                 $pattern instanceof CarveHighlightPattern => new CarvePattern('(?<match>\\{=[^}\\n]+=\\})', T::GENERIC, inline: true),
                 $pattern instanceof CarveCriticMarkupPattern => new CarvePattern('(?<match>\\{\\+[^}\\n]*\\+\\}|\\{-(?!-\\})[^}\\n]*-\\}|\\{\\#[^}\\n]*\\#\\})', T::ATTRIBUTE),
-                $pattern instanceof CarveBoldItalicPattern => new CarvePattern('(?<match>\\*/(?!\\s)(?:(?!/\\*).)+(?<!\\s)/\\*)', T::GENERIC, inline: true),
+                $pattern instanceof CarveBoldItalicPattern => new CarvePattern('(?<match>\\*/(?!\\s)(?:(?!/\\*).)+(?<!\\s)/\\*|(?<![\\p{L}\\p{N}\\\\/:<*])/\\*(?![\\s/])' . self::nested('[^*\\n]', '\\*(?![\\s/])', '\\*(?![\\p{L}\\p{N}*/])') . '(?<!\\s)\\*/(?![\\p{L}\\p{N}*]))', T::GENERIC, inline: true),
                 $pattern instanceof CarveBoldPattern => new CarvePattern('(?<![\\p{L}\\p{N}\\\\*/])(?<match>\\*(?![\\s/])' . self::nested('[^*\\n]', '\\*(?![\\s/])', '\\*(?![\\p{L}\\p{N}*/])') . '(?<!\\s)\\*)(?![\\p{L}\\p{N}*/])', T::GENERIC, inline: true),
                 $pattern instanceof CarveItalicPattern => new CarvePattern('(?<![\\p{L}\\p{N}\\\\/:<*])(?<match>/(?![\\s*])' . self::nested('[^/<>\\n]', '/(?![\\s*])', '/(?![\\p{L}\\p{N}*])') . '(?<!\\s)/)(?![\\p{L}\\p{N}*])', T::GENERIC, inline: true),
                 default => $pattern,

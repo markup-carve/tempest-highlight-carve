@@ -41,6 +41,22 @@ final class InlineTextTest extends TestCase
         yield 'inside an image in a link' => ['[a ![/b/](u) *c*](v)', ['*c*', '/b/']];
         yield 'code in link text' => ['*a [`b*`](u) c*', ['*a [`b*`](u) c*']];
         yield 'multibyte link text' => ['*ä [ö* ü](u) é*', ['*ä [ö* ü](u) é*']];
+        yield 'reference' => ["*a [b* c][r] d*\n\n[r]: /u", ['*a [b* c][r] d*']];
+        yield 'C2-I-075 reference without a definition' => ['*a [b* c][r] d*', ['*a [b* c][r] d*']];
+        yield 'C2-I-076 bracket and emphasis in a label' => ['*a [b* c][*x*[y] d*', ['*a [b* c][*x*[y] d*']];
+        yield 'C2-I-080 wrapped label' => ["*a [b* c][r\ns] d*", ["*a [b* c][r\ns] d*"]];
+        yield 'collapsed reference' => ['*a [b* c][] d*', ['*a [b* c][] d*']];
+        yield 'C2-I-078 citation behind brackets' => ['*a [b* c][@x] d*', ['*a [b*']];
+        yield 'C2-I-079 label of spaces' => ['*a [b* c][ ] d*', ['*a [b*']];
+        yield 'image reference' => ['*a ![b* c][r] d*', ['*a ![b* c][r] d*']];
+        yield 'span' => ['*a [b* c]{.x} d*', ['*a [b* c]{.x} d*']];
+        yield 'braces that are no attributes' => ['*a [b* c]{.x .} d*', ['*a [b*']];
+        yield 'inline footnote' => ['*a ^[b* c] d*', ['*a ^[b* c] d*']];
+        yield 'escaped footnote sigil' => ['*a \\^[b* c] d*', ['*a \\^[b*']];
+        yield 'directive' => ['*a :kbd[b* c] d*', ['*a :kbd[b* c] d*']];
+        yield 'directive shape in a word' => ['*a x:kbd[b* c] d*', ['*a x:kbd[b*']];
+        yield 'C2-I-072 shortcut reference' => ["*a [b*  c] d*\n\n[b* c]: /u", ['*a [b*  c] d*']];
+        yield 'C2-I-072 label of another definition' => ["*a [b* c] d*\n\n[c]: /u", ['*a [b*']];
         yield 'no link' => ['*a [b* c]', ['*a [b*']];
     }
 

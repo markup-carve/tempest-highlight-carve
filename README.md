@@ -37,7 +37,7 @@ use Tempest\Highlight\Highlighter;
 $html = (new Highlighter())->addLanguage(new CarveLanguage())->parse($source, 'carve');
 ```
 
-An attribute block at the end of a code fence or div opener, as in ```` ```php {.x} ```` or `::: note {#tip}`, gets `hl-attribute` like an attribute line; the rest of the opener stays `hl-comment`. CSV and TSV fences highlight fields and separators. Separators use `hl-property`, like the pipes of a table. Other code-fence bodies and metadata payloads use the unstyled `carve-code` class. Flat patterns cannot track arbitrary container depth or parser state.
+An attribute block at the end of a code fence or div opener, as in ```` ```php {.x} ```` or `::: note {#tip}`, gets `hl-attribute` like an attribute line; the rest of the opener stays `hl-comment`. CSV and TSV fences highlight fields and separators. Separators use `hl-property`, like the pipes of a table. Other code-fence bodies use the unstyled `carve-code` class. Metadata payloads use `hl-comment`, like their delimiters. Flat patterns cannot track arbitrary container depth or parser state.
 
 The supported syntax is covered by `tests/CarveLanguageTest.php` and the pattern examples in `tests/PatternAttributesTest.php`.
 

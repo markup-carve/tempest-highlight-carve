@@ -11,7 +11,7 @@ final class LinkDefinition
 {
     private const string TITLE = '(?:"(?:[^"\\\\\n]++|\\\\.)*+"|\'(?:[^\'\\\\\n]++|\\\\.)*+\')';
 
-    public const string LINE = '/^\[(?!\^)(?:\\\\.|[^\\\\\[\]\n])++\]: ++(?<value>\S++(?: (?<title>' . self::TITLE . '))?+)(?: (?<attributes>' . LineShape::ATTRIBUTE_BLOCK . '))?+[ \t]*+\r?$/';
+    public const string LINE = '/^\[(?<label>(?!\^|\s*+\])(?:\\\\.|[^\\\\\[\]\n])++)\]: ++(?<value>\S++(?: (?<title>' . self::TITLE . '))?+)(?: (?<attributes>' . LineShape::ATTRIBUTE_BLOCK . '))?+[ \t]*+\r?$/';
 
     private const string TAIL = '/^[ \t]++(?:(?<value>' . self::TITLE . ')(?: (?<attributes>' . LineShape::ATTRIBUTE_BLOCK . '))?+|(?<alone>' . LineShape::ATTRIBUTE_BLOCK . '))[ \t]*+\r?$/';
 
@@ -29,15 +29,36 @@ final class LinkDefinition
      */
     public private(set) array $attributes = [];
 
+    /**
+     * The offsets of the lines that open a definition, as keys.
+     *
+     * @var array<int, true>
+     */
+    public private(set) array $lines = [];
+
+    /**
+     * The labels, folded (C2-I-079), as keys.
+     *
+     * @var array<array-key, true>
+     */
+    public private(set) array $labels = [];
+
     private bool $takesTitle = false;
 
     private bool $takesAttributes = false;
+
+    public static function fold(string $label): string
+    {
+        return trim((string)preg_replace('/\s++/', ' ', $label));
+    }
 
     public function open(string $line, int $offset): void
     {
         if (preg_match(self::LINE, $line, $match, PREG_OFFSET_CAPTURE | PREG_UNMATCHED_AS_NULL) !== 1) {
             return;
         }
+        $this->lines[$offset] = true;
+        $this->labels[self::fold((string)$match['label'][0])] = true;
         $this->record($match['value'], $match['attributes'], $offset);
         $this->takesAttributes = $match['attributes'][0] === null;
         $this->takesTitle = $this->takesAttributes && $match['title'][0] === null;

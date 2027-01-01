@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace MarkupCarve\TempestHighlight;
 
+use MarkupCarve\TempestHighlight\Patterns\CarveLeafExtensionPattern;
+
 /**
  * Line checks the flat 0.2 line-shape patterns share.
  */
@@ -90,7 +92,7 @@ final class LineShape
      *
      * @var string
      */
-    private const MARKER_STEP = '/\G(?:^\[\^[^\]\n]+\]: |[ \t]*+(?:> |(?<item>' . self::ITEM_MARKER . ')' . self::WITH_CONTENT . '(?<task>' . self::TASK_BOX . ')?))/';
+    private const MARKER_STEP = '/\G(?:^\[\^[^\]\n]+\]: |[ \t]*+(?:(?<quote>>)(?: |(?=\r?$))|(?<item>' . self::ITEM_MARKER . ')' . self::WITH_CONTENT . '(?<task>' . self::TASK_BOX . ')?))/';
 
     /**
      * The item marker that a marker-line plus stands behind (C2-B-241).
@@ -107,11 +109,11 @@ final class LineShape
     private const FOOTNOTE_PREFIX = '/^\[\^[^\]]++\]: +(?:> *)*$/';
 
     /**
-     * One item marker or footnote label with the spaces and task box behind it.
+     * One item marker with its task box, or a footnote label at the start of a line (C2-B-081), and the spaces behind it.
      *
      * @var string
      */
-    public const ITEM_OPENER = '(?:' . self::ITEM_MARKER . '(?:' . self::TASK_BOX . ' )?|\[\^[^\]\n]+\]: )[ \t]*+';
+    public const ITEM_OPENER = '(?:' . self::ITEM_MARKER . '(?:' . self::TASK_BOX . ' )?|(?<![^\n])\[\^[^\]\n]+\]: )[ \t]*+';
 
     /**
      * Code and div opener heads that leave an attribute slot at the end of the line (C2-B-119, C2-B-122, C2-B-254):
@@ -149,9 +151,10 @@ final class LineShape
      */
     public static function openers(string $content, string $opener): array
     {
-        preg_match_all('/^(?:\A\xEF\xBB\xBF)?' . self::CONTAINER_PREFIX . '(?<opener>[ \t]*' . $opener . '[^\n]*)$/m', $content, $candidates, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+        preg_match_all('/^(?:\A\xEF\xBB\xBF)?' . self::CONTAINER_PREFIX . '(?<colon>: ' . self::CONTAINER_PREFIX . ')?(?<opener>[ \t]*' . $opener . '[^\n]*)$/m', $content, $candidates, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
         $states = self::states($content);
         $bodyText = self::text($content)->ends;
+        $descriptions = self::scan($content)->descriptionLines;
         $openers = [];
         foreach ($candidates as $candidate) {
             [$text, $offset] = $candidate['opener'];
@@ -160,7 +163,7 @@ final class LineShape
             if ($state === null || $state['continues']) {
                 continue;
             }
-            if (isset($bodyText[$candidate[0][1]])) {
+            if (isset($bodyText[$candidate[0][1]]) || ($candidate['colon'][1] >= 0 && $candidate['colon'][0] !== '' && !isset($descriptions[$candidate[0][1]]))) {
                 continue;
             }
             $run = $state['opaque'] || $state['lineBlock'] ? null : self::openerAttributeStart($text);
@@ -293,6 +296,11 @@ final class LineShape
     /**
      * @var string
      */
+    private const INNER_LABEL = '/^' . self::CONTAINER_PREFIX . '[ \t]*+\K(?<!^)\[\^(?=[^\]\n]+\]: )/';
+
+    /**
+     * @var string
+     */
     private const DESCRIPTION = '/^' . self::CONTAINER_PREFIX . '(?:: [ \t]*)?/';
 
     /**
@@ -329,6 +337,13 @@ final class LineShape
      * @var string
      */
     private const FENCE_OR_BREAK = '/^[ \t]*(?:`{3,}(?![^`\n]*`)|' . self::COLON_FENCE . '|%{3,}|\*{3,}[ \t]*$)/';
+
+    /**
+     * A definition of a link, footnote, abbreviation or snippet, which is text behind a marker (C2-B-081).
+     *
+     * @var string
+     */
+    private const DEFINITION_SHAPE = '/^[ \t]*(?:\*?\[[^\]]+\]|\{\$[^}]+\}): /';
 
     private static ?self $cache = null;
 
@@ -392,6 +407,18 @@ final class LineShape
      * The open entry of that list, which its first `: ` line opens.
      */
     private ?ItemColumn $description = null;
+
+    /**
+     * The marks before the open paragraph that starts in a quote behind the colon of a description.
+     */
+    private ?FencePrefix $describedQuote = null;
+
+    /**
+     * The item or description around each attribute line that holds no marker of its own, by offset.
+     *
+     * @var array<int, \MarkupCarve\TempestHighlight\ItemColumn>
+     */
+    private array $attributeOwners = [];
 
     /**
      * Whether the block that ended on the line above takes a caption (C2-B-147).
@@ -534,7 +561,7 @@ final class LineShape
      * The inline content of the document that holds more than text and emphasis, by its start and up to the last such
      * line.
      *
-     * @var array<int, array{end: int, verse: bool, rows: list<int>}>
+     * @var array<int, array{end: int, verse: bool, rows: list<int>, literal: bool}>
      */
     private array $regions = [];
 
@@ -542,6 +569,18 @@ final class LineShape
      * @var array<int, int>
      */
     private array $quotePrefixes = [];
+
+    /**
+     * The lines that hold more text of a paragraph or label, by offset.
+     *
+     * @var array<int, true>
+     */
+    private array $lazyLines = [];
+
+    /**
+     * @var array{items: list<array{string, int}>, quotes: list<array{string, int}>}|null
+     */
+    private ?array $markers = null;
 
     /**
      * The lines that go on with the inline content above them, by offset.
@@ -634,23 +673,25 @@ final class LineShape
     }
 
     /**
-     * The rows of code fences and metadata payloads.
+     * The rows of code fences.
      *
      * @return list<array{string, int}>
      */
     public static function codeBodies(string $content): array
     {
-        $scan = self::scan($content);
-
-        return [...$scan->metadata, ...$scan->fences->matches];
+        return self::scan($content)->fences->matches;
     }
 
     /**
+     * The rows of comment blocks and metadata payloads, which render nothing.
+     *
      * @return list<array{string, int}>
      */
     public static function commentBodies(string $content): array
     {
-        return self::scan($content)->fences->comments;
+        $scan = self::scan($content);
+
+        return [...$scan->metadata, ...$scan->fences->comments];
     }
 
     /**
@@ -697,7 +738,7 @@ final class LineShape
     {
         $scan = self::scan($content);
 
-        return $scan->inline ??= new InlineText($content, $scan->regions, $scan->quotePrefixes);
+        return $scan->inline ??= new InlineText($content, $scan->regions, $scan->quotePrefixes, $scan->definitions->labels, CarveLeafExtensionPattern::brackets($content));
     }
 
     /**
@@ -724,6 +765,24 @@ final class LineShape
     public static function descriptionMarks(string $content, string $mark): array
     {
         return array_values(array_filter(self::scan($content)->descriptionMarks, static fn (array $match): bool => $match[0] === $mark));
+    }
+
+    /**
+     * The line at `$offset`, with a bullet in place of the colon where it opens a description: both hold lines alike.
+     */
+    public static function asItem(string $content, int $offset, string $line): string
+    {
+        return isset(self::scan($content)->descriptionLines[$offset]) ? self::bulleted($line) : $line;
+    }
+
+    /**
+     * The quotes, items and description that hold what stands behind the markers of a line, which `asItem()` returned.
+     */
+    public static function container(string $content, int $offset, string $item): FencePrefix
+    {
+        preg_match(self::CONTAINERS, $item, $prefix);
+
+        return new FencePrefix($prefix[0] ?? '', self::scan($content)->attributeOwners[$offset] ?? null);
     }
 
     /**
@@ -757,28 +816,69 @@ final class LineShape
      */
     public static function itemMarkers(string $content): array
     {
-        $scan = self::scan($content);
-        $markers = [];
-        foreach ($scan->lines as $offset => $state) {
-            if ($state['continues'] || $state['opaque'] || $state['lineBlock']) {
-                continue;
-            }
-            $end = strpos($content, "\n", $offset);
-            $line = substr($content, $offset, ($end === false ? strlen($content) : $end) - $offset);
-            $at = isset($scan->descriptionLines[$offset]) ? strcspn($line, ':') + 1 : 0;
-            while (preg_match(self::MARKER_STEP, $line, $match, PREG_OFFSET_CAPTURE, $at) === 1) {
-                if (isset($match['item'])) {
-                    [$item, $start] = $match['item'];
-                    $markers[] = [substr($item, 0, strcspn($item, '{ ')), $offset + $start];
+        return self::scan($content)->markers()['items'];
+    }
+
+    /**
+     * The quote marks of every line, the first one with the indentation before it.
+     *
+     * @return list<array{string, int}>
+     */
+    public static function quoteMarkers(string $content): array
+    {
+        return self::scan($content)->markers()['quotes'];
+    }
+
+    /**
+     * @return array{items: list<array{string, int}>, quotes: list<array{string, int}>}
+     */
+    private function markers(): array
+    {
+        if ($this->markers !== null) {
+            return $this->markers;
+        }
+        $items = $quotes = [];
+        foreach ($this->lines as $offset => $state) {
+            $end = strpos($this->content, "\n", $offset);
+            $line = substr($this->content, $offset, ($end === false ? strlen($this->content) : $end) - $offset);
+            $limit = $this->quoteEnd($offset, $state) ?? strlen($line);
+            $holdsItems = !$state['continues'] && !$state['opaque'] && !$state['lineBlock'];
+            foreach (isset($this->descriptionLines[$offset]) ? [0, strcspn($line, ':') + 1] : [0] as $at) {
+                while ($at < $limit && preg_match(self::MARKER_STEP, $line, $match, PREG_OFFSET_CAPTURE | PREG_UNMATCHED_AS_NULL, $at) === 1) {
+                    if (isset($match['quote'][0])) {
+                        $start = $at === 0 ? 0 : $match['quote'][1];
+                        $quotes[] = [substr($line, $start, $match['quote'][1] + 1 - $start), $offset + $start];
+                    }
+                    if ($holdsItems && isset($match['item'][0])) {
+                        $items[] = [substr($match['item'][0], 0, strcspn($match['item'][0], '{ ')), $offset + $match['item'][1]];
+                    }
+                    if ($holdsItems && isset($match['task'][0])) {
+                        $items[] = [$match['task'][0], $offset + $match['task'][1]];
+                    }
+                    $at = $match[0][1] + strlen((string)$match[0][0]);
                 }
-                if (isset($match['task'])) {
-                    $markers[] = [$match['task'][0], $offset + $match['task'][1]];
-                }
-                $at = $match[0][1] + strlen($match[0][0]);
             }
         }
 
-        return $markers;
+        return $this->markers = ['items' => $items, 'quotes' => $quotes];
+    }
+
+    /**
+     * Where the quote marks of a line end that opens no container: behind them stands paragraph text, code, a comment or
+     * verse.
+     *
+     * @param int $offset
+     * @param array{lazy: bool, lineBlock: bool, inDiv: bool, belowId: bool, meta: bool, opaque: bool, continues: bool} $state
+     */
+    private function quoteEnd(int $offset, array $state): ?int
+    {
+        return match (true) {
+            $state['meta'] => 0,
+            isset($this->text->bodies[$offset]) => $this->text->bodies[$offset] - $offset,
+            $state['opaque'] => $this->fences->quotePrefixes[$offset] ?? 0,
+            isset($this->lazyLines[$offset]) => $this->quotePrefixes[$offset] ?? 0,
+            default => null,
+        };
     }
 
     /**
@@ -989,6 +1089,11 @@ final class LineShape
 
             return;
         }
+        $label = $inside ? null : $this->textLabel($line);
+        if ($label !== null) {
+            // No block opens behind it.
+            $line = substr_replace($line, "\x01\x01", $label, 2);
+        }
         $bom = $row === 0 && str_starts_with($line, "\xEF\xBB\xBF") ? 3 : 0;
         $this->readBlock(substr($line, $bom), $offset, $inside, $bom, $rowAbove);
         if (!$inside && !$this->lines[$offset]['continues'] && str_contains($line, '|')) {
@@ -1000,6 +1105,26 @@ final class LineShape
         }
         $this->inlineOpen = $inlineOpen;
         $this->trackInline($line, $offset, $inside);
+        // C2-B-084: an abbreviation is defined where a footnote is.
+        if ($label === 0 || (str_starts_with($line, '*[') && ($this->divs > 0 || $this->region !== '') && str_contains($line, ']: '))) {
+            $this->lines[$offset]['lazy'] = $this->lines[$offset]['continues'] = $this->lazyLines[$offset] = true;
+        }
+    }
+
+    /**
+     * The offset of a footnote label that defines nothing: only one at the start of a line outside divs and attached
+     * blocks does (C2-B-081).
+     */
+    private function textLabel(string $line): ?int
+    {
+        if (!str_contains($line, '[^')) {
+            return null;
+        }
+        if (($this->divs > 0 || $this->region !== '') && preg_match('/^\[\^[^\]\n]+\]: /', $line) === 1) {
+            return 0;
+        }
+
+        return preg_match(self::INNER_LABEL, $line, $label, PREG_OFFSET_CAPTURE) === 1 ? $label[0][1] : null;
     }
 
     private function readBlock(string $line, int $offset, bool $inside, int $bom, bool $rowAbove): void
@@ -1017,7 +1142,7 @@ final class LineShape
             $this->captionable = false;
             $this->quotesAbove = $depth;
         }
-        if ($this->endsParagraph($body, $depth)) {
+        if ($this->endsParagraph($line, $body, $depth)) {
             $this->open = false;
         }
         $continues = $this->continuesParagraph($body, $line, $depth, $item);
@@ -1052,19 +1177,29 @@ final class LineShape
             if ($this->descriptionColumn !== null && !$stays) {
                 $this->leaveDescriptions($line, $body, $depth);
             }
-            if (!$text && $this->openFence($line, $body, $depth, $owner)) {
+            $opens = !$text && $this->openFence($line, $body, $depth, $owner);
+            if ($opens) {
                 $this->descriptionLines[$offset] = true;
                 $mark = strlen($line) - strlen($body) + strspn($body, " \t");
                 $this->descriptionMarks[] = [':', $offset + $bom + $mark];
             }
-            $this->trackDiv($line, $body, $owner);
+            $this->trackDiv($opens ? self::bulleted($line) : $line, $body, $owner);
             $this->separators = TableRow::separators($body);
             $row = $this->separators !== null || ($rowAbove && TableRow::separators(self::continuationRow($body)) !== null);
             if (!$this->open && $this->outsideQuotedItem($line, $depth)) {
                 $this->inFootnote = false;
+                // A plus keeps the list open around the quote it attaches (C2-B-248).
+                $this->itemColumn = $this->region === '' ? null : $this->itemColumn;
             }
-            $this->trackParagraph($body, $depth, $item, $row);
+            $this->trackParagraph($body, $depth, $item, $row, $opens);
             $this->open = $this->open && !$this->fences->isOpen();
+            if (!$text) {
+                $this->describedQuote = $opens && str_contains($line, '> ') ? self::describedQuote($line) : null;
+            }
+            $inner = self::firstChar($body) === '{' ? $this->innermost($owner) : null;
+            if ($inner?->owns($line, $depth) === true) {
+                $this->attributeOwners[$offset] = $inner;
+            }
             $this->trackLabel($line, $body, $depth, $this->lines[$offset]['lazy'], $row, $text);
             if ($this->termPrefix !== null) {
                 $this->descriptionMarks[] = ['::', $offset + $bom + $this->termPrefix];
@@ -1092,22 +1227,33 @@ final class LineShape
         // The `>` of a lazy line is text beyond the quotes of its paragraph.
         $comment = !$inside && str_contains($line, '%%') && preg_match('/^((?:[ \t]*> )*+)[ \t]*%%/', $line, $marks) === 1
             && (!$this->inlineOpen || !$state['lazy'] || substr_count($marks[1], '>') <= $this->quotes);
-        if ($this->inlineOpen && !$inside && !$comment && $state['lazy'] && ($state['continues'] || $this->open)) {
-            $this->joinedLines[$offset] = true;
+        $lazy = !$inside && $state['lazy'] && ($state['continues'] || $this->open);
+        if ($lazy) {
+            $this->lazyLines[$offset] = true;
             $at = $depth = 0;
-            while ($depth++ < $this->quotes && preg_match('/\G[ \t]*>[ \t]?/', $line, $quote, 0, $at) === 1) {
+            if ($this->describedQuote !== null) {
+                $at = $this->describedQuote->marks($line)[1];
+                $depth = $this->quotes;
+            }
+            // A quote inside an item or description goes on only in lines indented past the marker (C2-B-025).
+            $owner = $this->quotes > 0 ? $this->innermost(end($this->itemColumns) ?: null) : null;
+            while ($depth++ < $this->quotes && ($owner === null || $depth !== $owner->depth + 1 || FencePrefix::indentation(substr($line, $at)) > $owner->column) && preg_match('/\G[ \t]*>[ \t]?/', $line, $quote, 0, $at) === 1) {
                 $at += strlen($quote[0]);
             }
             if ($at > 0) {
                 $this->quotePrefixes[$offset] = $at;
             }
+        }
+        if ($lazy && $this->inlineOpen && !$comment) {
+            $this->joinedLines[$offset] = true;
         } else {
             $this->inlineStart = $offset;
             $this->inlineOpen = !$inside && !$comment;
         }
         $rows = $this->rows[$offset] ?? [];
-        if ($rows !== [] || strpbrk($line, InlineText::MARKS) !== false) {
-            $this->regions[$this->inlineStart] = ['end' => $offset + strlen($line), 'verse' => isset($this->text->ends[$offset]), 'rows' => $rows];
+        $literal = $this->regions[$this->inlineStart]['literal'] ?? ($this->abbreviation && !$comment && !$state['lazy']);
+        if ($rows !== [] || $literal || strpbrk($line, InlineText::MARKS) !== false) {
+            $this->regions[$this->inlineStart] = ['end' => $offset + strlen($line), 'verse' => isset($this->text->ends[$offset]), 'rows' => $rows, 'literal' => $literal];
         }
     }
 
@@ -1123,8 +1269,7 @@ final class LineShape
         $start = $line[$bom] === '|' ? $bom : $this->rowStart($line);
         $row = substr($line, $start);
         $separators = $line[$bom] === '|' ? $this->separators : TableRow::separators($rowAbove ? self::continuationRow($row) : $row);
-        // A footnote definition opens only at the start of a line.
-        if ($separators === null || preg_match('/\S[ \t]+\[\^[^\]\n]+\]:[ \t]/', (string)preg_replace('/' . self::ATTRIBUTE_BLOCK . '/', '', substr($line, 0, $start))) === 1) {
+        if ($separators === null) {
             return;
         }
         $this->rowAbove = $this->captionable = true;
@@ -1156,14 +1301,15 @@ final class LineShape
 
     /**
      * An entry of the open description list (C2-B-016), a caption of the image, math line or quote above (C2-B-017,
-     * C2-B-018) and a definition below a footnote end the paragraph. An abbreviation takes indented lines only (C2-B-084).
+     * C2-B-018) and a definition below a footnote end the paragraph, as does a blank line in its quote. An abbreviation takes indented lines only (C2-B-084).
      */
-    private function endsParagraph(string $body, int $depth): bool
+    private function endsParagraph(string $line, string $body, int $depth): bool
     {
         $first = self::firstChar($body);
 
-        return ($first === ':' && $depth === $this->quotes && $this->listsDescriptionsAt($depth, strspn($body, " \t")) && preg_match('/^[ \t]*::? [ \t]*\S/', $body) === 1)
+        return ($first === ':' && $depth <= $this->quotes && $this->listsDescriptionsAt($depth, strspn($body, " \t")) && preg_match('/^[ \t]*::? [ \t]*\S/', $body) === 1)
             || ($first === '^' && (($this->captionable && $depth <= $this->quotesAbove) || $depth < min($this->quotes, $this->quotesAbove)) && preg_match('/^[ \t]*\^ [ \t]*\S/', $body) === 1)
+            || ($this->describedQuote !== null && $depth > $this->quotes && trim($body) === '' && $this->describedQuote->marks($line)[0] > 0)
             || ($this->abbreviation && ($depth > 0 || strspn($body, " \t") === 0))
             || ($depth === 0 && $this->inFootnote && $this->itemColumn !== null && str_contains($body, ']: ')
                 && (preg_match('/^(?:\*\[|\[\^)[^\]\n]+\]: /', $body) === 1 || preg_match(LinkDefinition::LINE, $body) === 1));
@@ -1296,14 +1442,35 @@ final class LineShape
         } elseif ($this->descriptionColumn === null || $this->description?->owns($line, $depth) === false) {
             $this->description = null;
         }
-        // The innermost of an item and a description holds the fence.
-        $inner = $this->description;
-        if ($inner !== null && ($owner === null || [$inner->depth, $inner->column] > [$owner->depth, $owner->column])) {
-            $owner = $inner;
-        }
-        $this->fences->open($line, null, $owner, $opens);
+        $this->fences->open($opens ? self::bulleted($line) : $line, null, $this->innermost($owner));
 
         return $opens;
+    }
+
+    /**
+     * The innermost of an item and the open description.
+     */
+    private function innermost(?ItemColumn $item): ?ItemColumn
+    {
+        $inner = $this->description;
+
+        return $inner !== null && ($item === null || [$inner->depth, $inner->column] > [$item->depth, $item->column]) ? $inner : $item;
+    }
+
+    /**
+     * The markers of a line that opens a description, where they hold a quote.
+     */
+    private static function describedQuote(string $line): ?FencePrefix
+    {
+        preg_match(self::CONTAINERS, self::bulleted($line), $prefix);
+        $marks = new FencePrefix($prefix[0] ?? '');
+
+        return $marks->depth > 0 ? $marks : null;
+    }
+
+    private static function bulleted(string $line): string
+    {
+        return substr_replace($line, '-', strcspn($line, ':'), 1);
     }
 
     private function continuesParagraph(string $body, string $line, int $depth, bool $item): bool
@@ -1351,7 +1518,8 @@ final class LineShape
         }
         $this->labelPrefix = $prefix;
         if ($this->headingLabel && !str_starts_with($rest, '%%')) {
-            $this->headingLines[$offset + strlen($line) - strlen($rest)] = $rest;
+            $at = $offset + strlen($line) - strlen($rest);
+            $this->headingLines[$at] = substr($this->content, $at, strlen($rest));
         }
 
         return true;
@@ -1439,6 +1607,7 @@ final class LineShape
         if (!str_contains($line, ':::')) {
             return;
         }
+        $owner = $this->innermost($owner);
         $counted = 0;
         if ($line === $body && preg_match('/^[ \t]*:{3,}[ \t]*$/', $body) === 1) {
             $this->divs = $this->divs === 0 && $owner === null ? 1 : max(0, $this->divs - 1);
@@ -1453,7 +1622,7 @@ final class LineShape
         }
     }
 
-    private function trackParagraph(string $body, int $depth, bool $item, bool $row): void
+    private function trackParagraph(string $body, int $depth, bool $item, bool $row, bool $description): void
     {
         if (self::firstChar($body) === '%' && preg_match('/^[ \t]*%%(?!%)/', $body) === 1) {
             $this->open = $this->open && preg_match('/^[ \t]*%%[ \t]*#(?:end)?region\b/', $body) !== 1;
@@ -1477,7 +1646,7 @@ final class LineShape
                 $this->itemColumn = null;
             }
         } elseif (!$this->open) {
-            $this->startParagraph($body, $depth, $item);
+            $this->startParagraph($body, $depth, $item, $description);
         }
     }
 
@@ -1485,7 +1654,7 @@ final class LineShape
     {
         $text = (str_contains($body, ']: ') || str_contains($body, '}: '))
             && ($depth > 0 || $this->divs > 0 || $this->region !== '' || strspn($body, " \t") > 0)
-            && preg_match('/^[ \t]*(?:\*?\[[^\]]+\]|\{\$[^}]+\}): /', $body) === 1;
+            && preg_match(self::DEFINITION_SHAPE, $body) === 1;
         // In an item, the next marker still opens an item below it.
         $inItem = $this->itemColumn !== null && ($this->open || ($depth === $this->itemDepth && strspn($body, " \t") > $this->itemColumn));
         $this->definitionText = $text && !$inItem;
@@ -1500,10 +1669,14 @@ final class LineShape
         return false;
     }
 
-    private function startParagraph(string $body, int $depth, bool $item): void
+    private function startParagraph(string $body, int $depth, bool $item, bool $description): void
     {
-        $text = $item ? (string)preg_replace(self::CONTAINERS, '', $body) : $body;
-        $this->open = !self::closedBlock($text);
+        $text = $item || $description ? (string)preg_replace(self::CONTAINERS, '', $description ? self::bulleted($body) : $body) : $body;
+        $this->open = match (self::firstChar($text)) {
+            '%', '>' => preg_match('/^[ \t]*(?:%%|>[ \t]*\r?$)/', $text) !== 1,
+            '*', '[', '{' => (($item || $description) && preg_match(self::DEFINITION_SHAPE, $text) === 1) || !self::closedBlock($text),
+            default => !self::closedBlock($text),
+        };
         $this->quotes = $depth;
         if ($item) {
             $this->itemColumns[] = new ItemColumn($depth, FencePrefix::indentation($body), $depth === 0 && preg_match(self::FOOTNOTE_PREFIX, substr($body, 0, strlen($body) - strlen($text))) === 1);
