@@ -464,7 +464,7 @@ final class InlineText
     private function addLinkToken(string $token, int $start): void
     {
         $at = $start;
-        foreach (explode("\n", $token) as $row => $line) {
+        foreach ($this->quotes === [] ? [] : explode("\n", $token) as $row => $line) {
             if ($row > 0 && isset($this->quotes[$at])) {
                 $this->linkTokens[] = [substr($token, 0, $at - 1 - $start), $start];
                 $token = substr($token, $at + $this->quotes[$at] - $start);
