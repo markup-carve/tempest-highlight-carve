@@ -634,23 +634,25 @@ final class LineShape
     }
 
     /**
-     * The rows of code fences and metadata payloads.
+     * The rows of code fences.
      *
      * @return list<array{string, int}>
      */
     public static function codeBodies(string $content): array
     {
-        $scan = self::scan($content);
-
-        return [...$scan->metadata, ...$scan->fences->matches];
+        return self::scan($content)->fences->matches;
     }
 
     /**
+     * The rows of comment blocks and metadata payloads, which render nothing.
+     *
      * @return list<array{string, int}>
      */
     public static function commentBodies(string $content): array
     {
-        return self::scan($content)->fences->comments;
+        $scan = self::scan($content);
+
+        return [...$scan->metadata, ...$scan->fences->comments];
     }
 
     /**
