@@ -751,6 +751,14 @@ final class LineShape
     }
 
     /**
+     * The line at `$offset`, with a bullet in place of the colon where it opens a description: both hold lines alike.
+     */
+    public static function asItem(string $content, int $offset, string $line): string
+    {
+        return isset(self::scan($content)->descriptionLines[$offset]) ? self::bulleted($line) : $line;
+    }
+
+    /**
      * @return list<int>
      */
     public static function captionMarks(string $content): array
@@ -1417,11 +1425,16 @@ final class LineShape
     }
 
     /**
-     * The markers of a line that opens a description, with a bullet in place of its colon, which holds lines alike.
+     * The markers of a line that opens a description, with a bullet in place of its colon.
      */
     private static function descriptionPrefix(string $line): string
     {
-        return preg_match(self::CONTAINERS, substr_replace($line, '-', strcspn($line, ':'), 1), $prefix) === 1 ? $prefix[0] : '';
+        return preg_match(self::CONTAINERS, self::bulleted($line), $prefix) === 1 ? $prefix[0] : '';
+    }
+
+    private static function bulleted(string $line): string
+    {
+        return substr_replace($line, '-', strcspn($line, ':'), 1);
     }
 
     private function continuesParagraph(string $body, string $line, int $depth, bool $item): bool

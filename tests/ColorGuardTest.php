@@ -176,6 +176,7 @@ final class ColorGuardTest extends TestCase
         yield 'attributes behind an empty block of other hosts' => ['*a*{}{.b} [a](u){}{.b} ^[a]{}{.b} `a`{}{.b}', '{}{.b} {}{.b} a {}{.b} {}{.b}'];
         yield 'link below the name of a directive' => ["a :kbd\n[b](u)\n\na ^\n[b](u)", 'a :kbd a ^'];
         yield 'C2-I-079 definition shape with a label of spaces' => ["[ ]: /u\n# H\n\n[] [ ] ![]", '[ ]: /u # H [] [ ] ![]'];
+        yield 'attributes of an item in a description' => [":: t\n: *{.x} a\n\n> :: t\n> : -{.x} 1){.y} a", 't a t a'];
         yield 'typography' => ['a -- b --- c ... d --> e <= f != g (tm) h +- i', 'a b c d e f g h i'];
     }
 
