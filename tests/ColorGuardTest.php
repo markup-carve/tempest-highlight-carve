@@ -189,6 +189,7 @@ final class ColorGuardTest extends TestCase
         yield 'C2-B-084 marks in the text of an abbreviation' => ["*[HT]: /*a*/ *b* [c](u){.d} `e`\n  *f* %% g\n\n*h*", '/*a*/ *b* [c](u){.d} `e` *f* %% g'];
         yield 'abbreviation shape in a paragraph' => ["- *a*\n*[HT]: /b/", '*[HT]:'];
         yield 'next description below a quoted paragraph' => [":: t\n: > a\n\n  > b\n: > c", 't a b c'];
+        yield 'fences in a description' => [":: t\n: ```php\n  *x*\n  ```\n  a\n: > ```php {.x}\n  > *x*\n  > ```\n  > b\n: - %%%\n    x\n    %%%\n    c\n: ::: note\n  d\n  :::", 't a b c d'];
         yield 'typography' => ['a -- b --- c ... d --> e <= f != g (tm) h +- i', 'a b c d e f g h i'];
     }
 
