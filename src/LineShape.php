@@ -337,6 +337,13 @@ final class LineShape
      */
     private const FENCE_OR_BREAK = '/^[ \t]*(?:`{3,}(?![^`\n]*`)|' . self::COLON_FENCE . '|%{3,}|\*{3,}[ \t]*$)/';
 
+    /**
+     * A definition of a link, footnote, abbreviation or snippet, which is text behind a marker (C2-B-081).
+     *
+     * @var string
+     */
+    private const DEFINITION_SHAPE = '/^[ \t]*(?:\*?\[[^\]]+\]|\{\$[^}]+\}): /';
+
     private static ?self $cache = null;
 
     /**
@@ -1640,7 +1647,7 @@ final class LineShape
     {
         $text = (str_contains($body, ']: ') || str_contains($body, '}: '))
             && ($depth > 0 || $this->divs > 0 || $this->region !== '' || strspn($body, " \t") > 0)
-            && preg_match('/^[ \t]*(?:\*?\[[^\]]+\]|\{\$[^}]+\}): /', $body) === 1;
+            && preg_match(self::DEFINITION_SHAPE, $body) === 1;
         // In an item, the next marker still opens an item below it.
         $inItem = $this->itemColumn !== null && ($this->open || ($depth === $this->itemDepth && strspn($body, " \t") > $this->itemColumn));
         $this->definitionText = $text && !$inItem;
@@ -1658,7 +1665,7 @@ final class LineShape
     private function startParagraph(string $body, int $depth, bool $item, bool $description): void
     {
         $text = $item || $description ? (string)preg_replace(self::CONTAINERS, '', $description ? self::bulleted($body) : $body) : $body;
-        $this->open = !self::closedBlock($text) && preg_match('/^[ \t]*%%/', $text) !== 1;
+        $this->open = (($item || $description) && preg_match(self::DEFINITION_SHAPE, $text) === 1) || (!self::closedBlock($text) && preg_match('/^[ \t]*%%/', $text) !== 1);
         $this->quotes = $depth;
         if ($item) {
             $this->itemColumns[] = new ItemColumn($depth, FencePrefix::indentation($body), $depth === 0 && preg_match(self::FOOTNOTE_PREFIX, substr($body, 0, strlen($body) - strlen($text))) === 1);
