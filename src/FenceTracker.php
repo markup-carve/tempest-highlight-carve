@@ -32,6 +32,13 @@ final class FenceTracker
      */
     public private(set) array $comments = [];
 
+    /**
+     * The bytes up to the content behind the quote marks of each line in a fence, by its offset.
+     *
+     * @var array<int, int>
+     */
+    public private(set) array $quotePrefixes = [];
+
     private ?string $fence = null;
 
     private ?FencePrefix $prefix = null;
@@ -69,6 +76,10 @@ final class FenceTracker
             return false;
         }
         $this->inert[$offset] = true;
+        $rest = $this->prefix?->body($line);
+        if ($rest !== null) {
+            $this->quotePrefixes[$offset] = strlen($line) - strlen($rest);
+        }
 
         return true;
     }
