@@ -38,7 +38,7 @@ final class InlineText
     /**
      * What makes the brackets behind it an inline footnote or directive.
      */
-    private const string BRACKET_SIGIL = '/(?:\^|(?<![A-Za-z0-9_\/\\\\:]):[A-Za-z_][A-Za-z0-9_-]*(?<![_-])|(?<!\S)::[A-Za-z_][A-Za-z0-9_-]*(?<![_-]))\z/';
+    private const string BRACKET_SIGIL = '/(?:\^|(?<![A-Za-z0-9_\/\\\\:]):[A-Za-z_][A-Za-z0-9_-]*(?<![_-]))\z/';
 
     /**
      * How many levels of links and images in link text get a view. Deeper ones count as text of the last level, which
@@ -136,9 +136,15 @@ final class InlineText
      * @param array<int, array{end: int, verse: bool, rows: list<int>}> $regions
      * @param array<int, int> $quotes The bytes of the quote marks before continuation lines, by line offset.
      * @param array<array-key, true> $labels The labels of the link definitions, as keys.
+     * @param array<int, mixed> $leaves The offsets of the opening brackets of leaf extensions, as keys.
      */
-    public function __construct(private readonly string $source, array $regions, private readonly array $quotes, private readonly array $labels)
-    {
+    public function __construct(
+        private readonly string $source,
+        array $regions,
+        private readonly array $quotes,
+        private readonly array $labels,
+        private readonly array $leaves,
+    ) {
         $this->modifier = preg_match('/[\x80-\xFF]/', $source) === 1 && preg_match('//u', $source) === 1 ? 'u' : '';
         foreach ($regions as $start => ['end' => $end, 'verse' => $verse, 'rows' => $separators]) {
             foreach ($separators as $separator) {
@@ -329,7 +335,7 @@ final class InlineText
             if ($atom === '[') {
                 $brackets[] = $innermost = $at;
                 $images[] = $offset > $before && $text[$offset - 1] === '!';
-                $sigils[] = $offset > $before && preg_match(self::BRACKET_SIGIL, substr($text, max($before, $offset - 64), min($offset - $before, 64)), $name) === 1 ? $name[0] : null;
+                $sigils[] = isset($this->leaves[$start + $offset]) ? '::' : ($offset > $before && preg_match(self::BRACKET_SIGIL, substr($text, max($before, $offset - 64), min($offset - $before, 64)), $name) === 1 ? $name[0] : null);
             } elseif ($atom === ']') {
                 $open = array_pop($brackets);
                 $sigil = array_pop($sigils);
@@ -343,17 +349,15 @@ final class InlineText
 
                     continue;
                 }
-                // No tail follows a footnote or directive. A leaf extension stands alone on its line, so its brackets do take one.
-                $tail = $sigil === null || str_starts_with($sigil, '::');
-                $close = $tail && ($text[$at] ?? '') === '(' ? $destinations->end($at) : null;
-                if ($tail && $close === null && ($text[$at] ?? '') === '[' && preg_match(self::REFERENCE_LABEL, $text, $label, 0, $at) === 1 && ($label[0] !== '[]' || strspn($text, " \t\r\n", $open) < $offset - $open)) {
+                // No tail follows a footnote or directive.
+                $close = $sigil === null && ($text[$at] ?? '') === '(' ? $destinations->end($at) : null;
+                if ($sigil === null && $close === null && ($text[$at] ?? '') === '[' && preg_match(self::REFERENCE_LABEL, $text, $label, 0, $at) === 1 && ($label[0] !== '[]' || strspn($text, " \t\r\n", $open) < $offset - $open)) {
                     $close = $at + strlen($label[0]);
                 }
                 $attributes = $close === null && ($text[$at] ?? '') === '{' && preg_match(self::SPAN_ATTRIBUTES, $text, $match, 0, $at) === 1 ? $match[0] : null;
                 if ($close !== null) {
                     $this->mask($start + $at, $close - $at);
                     $at = $close;
-                    $sigil = null;
                 } elseif ($sigil === null && $attributes === null && ($open !== $innermost || !$this->isShortcut(substr($text, $open, $offset - $open), $start + $open))) {
                     continue;
                 }

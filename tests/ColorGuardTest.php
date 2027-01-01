@@ -181,6 +181,8 @@ final class ColorGuardTest extends TestCase
         yield 'C2-B-092 attribute lines at the end of their container' => ["- {.a}\n- b\n\n> {.c}\nd\n\n- e\n\n  {.f}\ng\n\n:: t\n: {.h}\n: i", '{.a} b {.c} d e {.f} g t {.h} i'];
         yield 'attribute lines above a block in their container' => ["- {.a}\n  - b\n\n> {.c}\n> > d\n\n- e\n+\n{.f}\ng\n\n:: t\n: - {.h}\n    i\n: {.j}\n  k", 'b d e g t i k'];
         yield 'U-068 strong in strong in emphasis' => ['/*a *b* c*/{.d} /*a *b* /', '/*a /'];
+        yield 'C2-B-239 span behind the shape of a leaf extension' => ["a\n::a[b]{.c}\n\nd ::a[e]{}{.c}\n\n: ::a[f]{.c}", 'a ::a d ::a : ::a'];
+        yield 'leaf extension in a description' => [":: t\n: ::a[b]{.c}\n: - ::a[d]{.c}\n\n: > ::a[e]", 't b d e'];
         yield 'typography' => ['a -- b --- c ... d --> e <= f != g (tm) h +- i', 'a b c d e f g h i'];
     }
 
