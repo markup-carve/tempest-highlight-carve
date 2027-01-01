@@ -164,6 +164,8 @@ final class ColorGuardTest extends TestCase
         yield 'C2-I-036 attributes behind emphasis over two lines' => ["*a\nb*{.c} d\n\n> /a\n> b/{.c} {=a\n> b=}{.c} d\n\n- [*a\n  b*{.c}](u)", '*a b* d /a b/ {=a b=} d *a b*'];
         yield 'attributes behind marks in two blocks' => ["*a\n\nb*{.c}\n\n- *a\n- b*{.c}\n\n| *a |\n| b*{.c} |", '*a b*{.c} *a b*{.c} *a b*{.c}'];
         yield 'attributes behind a mark that pairs with no list marker or value' => ["*{.x} a\n  b*{.c}\n\n[a]{title=\"*b\"}\nc*{.d}", 'a b*{.c} c*{.d}'];
+        yield 'attributes with marks in a run' => ["[a]{title=\"*\"}{lang=\"*\"}\nc*{.d}\n\n*{title=\"*b\"} a\n  c*{.d}", 'c*{.d} a c*{.d}'];
+        yield 'attributes behind strong with a highlight' => ["*{=hi=} there\nworld*{.c} d", '* there world* d'];
         yield 'attributes behind hosts in verse and cells' => ["::: |\na*{.b} *a*{.c} {+a+}{.d}\n:::\n\n| a*{.b} | *a*{.b} |{.c}", 'a*{.b} a*{.b}'];
         yield 'attributes behind a number' => ['1){.a} x', 'x'];
         yield 'strong in emphasis' => ['/*a b*/, /*c /d/ e*/{.x} and x/*.js, y/*.css or /* f */', ', and x/*.js, y/*.css or /* f */'];

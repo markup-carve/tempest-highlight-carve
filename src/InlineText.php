@@ -30,6 +30,8 @@ final class InlineText
      */
     private const string SPAN_ATTRIBUTES = '/\G(?:' . LineShape::ATTRIBUTE_BLOCK . '|\{ *\})/';
 
+    private const string ATTRIBUTE_RUN = '/\G(?:' . LineShape::ATTRIBUTE_BLOCK . '|\{ *\})++/';
+
     /**
      * An attribute sequence with an empty block in it, up to the last one.
      */
@@ -249,16 +251,22 @@ final class InlineText
             return;
         }
         $lines = LineShape::joinedLines($this->source);
+        // No mark in attributes opens emphasis, and neither does the marker of an item that they stand at.
+        $hosts = $this->hostEnds;
         $hidden = [];
-        foreach ($this->hostEnds as $at => $_) {
-            if (($this->source[$at] ?? '') === '{' && preg_match(self::SPAN_ATTRIBUTES, $this->source, $block, 0, $at) === 1) {
-                $hidden[$at] = strlen($block[0]);
-            }
+        foreach (LineShape::itemMarkers($this->source) as [$marker, $at]) {
+            $hosts[$at + strlen($marker)] = true;
+            $hidden[$at] = strlen($marker);
         }
-        // The marker of an item with attributes stands beside them as a mark does.
-        preg_match_all('/^[ \t>]*\K\*(?=\{[^}\n]*\}[ \t])/m', $this->source, $markers, PREG_OFFSET_CAPTURE);
-        foreach ($markers[0] as [, $at]) {
-            $hidden[$at] = 1;
+        ksort($hosts);
+        $until = 0;
+        foreach ($hosts as $at => $_) {
+            if ($at >= $until && ($this->source[$at] ?? '') === '{') {
+                $length = preg_match(self::ATTRIBUTE_RUN, $this->source, $run, 0, $at) === 1 ? strlen($run[0]) : 0;
+                $hidden[$at] = $length;
+                // A value without an end holds the hosts behind it up to a space.
+                $until = $at + ($length ?: strcspn($this->source, " \t\n}", $at));
+            }
         }
         foreach ($this->views() as $view) {
             $length = strlen($view);
