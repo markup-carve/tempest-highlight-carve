@@ -113,7 +113,7 @@ final class LineShape
      *
      * @var string
      */
-    public const ITEM_OPENER = '(?:' . self::ITEM_MARKER . '(?:' . self::TASK_BOX . ' )?|(?<![^\n])\[\^[^\]\n]+\]: )[ \t]*+';
+    public const ITEM_OPENER = '(?:' . self::ITEM_MARKER . '(?:' . self::TASK_BOX . ' )?|(?:(?<![^\n])|(?<=\A\xEF\xBB\xBF))\[\^[^\]\n]+\]: )[ \t]*+';
 
     /**
      * Code and div opener heads that leave an attribute slot at the end of the line (C2-B-119, C2-B-122, C2-B-254):
@@ -151,7 +151,7 @@ final class LineShape
      */
     public static function openers(string $content, string $opener): array
     {
-        preg_match_all('/^(?:\A\xEF\xBB\xBF)?' . self::CONTAINER_PREFIX . '(?<colon>: ' . self::CONTAINER_PREFIX . ')?(?<opener>[ \t]*' . $opener . '[^\n]*)$/m', $content, $candidates, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+        preg_match_all('/^(?:\A\xEF\xBB\xBF)?' . self::CONTAINER_PREFIX . '(?<colon>[ \t]*: ' . self::CONTAINER_PREFIX . ')?(?<opener>[ \t]*' . $opener . '[^\n]*)$/m', $content, $candidates, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
         $states = self::states($content);
         $bodyText = self::text($content)->ends;
         $descriptions = self::scan($content)->descriptionLines;
@@ -780,7 +780,7 @@ final class LineShape
      */
     public static function container(string $content, int $offset, string $item): FencePrefix
     {
-        preg_match(self::CONTAINERS, $item, $prefix);
+        preg_match(self::CONTAINERS, $offset === 0 && str_starts_with($item, "\xEF\xBB\xBF") ? substr($item, 3) : $item, $prefix);
 
         return new FencePrefix($prefix[0] ?? '', self::scan($content)->attributeOwners[$offset] ?? null);
     }
@@ -1625,7 +1625,8 @@ final class LineShape
     private function trackParagraph(string $body, int $depth, bool $item, bool $row, bool $description): void
     {
         if (self::firstChar($body) === '%' && preg_match('/^[ \t]*%%(?!%)/', $body) === 1) {
-            $this->open = $this->open && preg_match('/^[ \t]*%%[ \t]*#(?:end)?region\b/', $body) !== 1;
+            $this->open = $this->open && !$this->abbreviation && preg_match('/^[ \t]*%%[ \t]*#(?:end)?region\b/', $body) !== 1;
+            $this->abbreviation = false;
 
             return;
         }

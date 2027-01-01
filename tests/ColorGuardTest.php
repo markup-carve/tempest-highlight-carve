@@ -137,6 +137,9 @@ final class ColorGuardTest extends TestCase
         yield 'definition with a bracket in its label' => ["[a[b]: /u\n  \"T\"\n# H", '[a[b]: /u "T" # H'];
         yield 'definition with an escaped bracket in its label' => ["[a\\]b]: /u\n  \"T\"", ''];
         yield 'link behind percent signs in alt text' => ['![a %% b](img.png)', ''];
+        yield 'C2-I-074 link behind percent signs in alt text' => ["![a %% b](img.png) c [d](e)\n\n![a\nb %% c][r] d [e](f)\n\n![a [b] %% c](u){.x} d", 'c a b %% c d a [b] %% c d'];
+        yield 'C2-I-024 comment behind an image opener without an image' => ["![a %% b] [c](d)\ne\n\n![a](b) %% [c](d)\n\n%% ![\na %% b](c)\n\n[a %% ]\nb](c) ![d](e)", '![a e a a b'];
+        yield 'comment behind an image opener and a footnote' => ['![a [^n](b]c) %% d](e) [f](g)', ''];
         yield 'link shape over two cells' => ['| [a `]` | b](u) |', '[a b](u)'];
         yield 'backtick in a reference label' => ['[x][a`b] and `code` and [y](u)', 'and and'];
         yield 'comment in a reference label' => ["[t][`a` %% b]\n[x][][ %% ]", '[t][ ['];
@@ -158,6 +161,12 @@ final class ColorGuardTest extends TestCase
         yield 'C2-B-083 definition shape with more text' => ['[r]: /u v', '[r]: /u v'];
         yield 'C2-I-036 attributes behind a lone mark' => ['a*{.b} a>{.b} a]{.b} a/{.b} a`{.b} a}{.b} </#a>{.b} a:b:{.b}', 'a*{.b} a>{.b} a]{.b} a/{.b} a`{.b} a}{.b} {.b} a:b:{.b}'];
         yield 'C2-I-036 attributes behind hosts' => ['*a*{.b} {=a=}{.b} {^a^}{.b} {+a+}{.b}{.c} `a`{.b} $`a`{.b} [a][r]{.b} ![a](u){.b} <a:b>{.b} [^a]{.b} ^[a]{.b} :a:{.b} :kbd[a]{.b} x', 'a :a: a x'];
+        yield 'C2-I-036 attributes behind emphasis over two lines' => ["*a\nb*{.c} d\n\n> /a\n> b/{.c} {=a\n> b=}{.c} d\n\n- [*a\n  b*{.c}](u)", '*a b* d /a b/ {=a b=} d *a b*'];
+        yield 'attributes behind marks in two blocks' => ["*a\n\nb*{.c}\n\n- *a\n- b*{.c}\n\n| *a |\n| b*{.c} |", '*a b*{.c} *a b*{.c} *a b*{.c}'];
+        yield 'attributes behind a mark that pairs with no list marker or value' => ["*{.x} a\n  b*{.c}\n\n[a]{title=\"*b\"}\nc*{.d}", 'a b*{.c} c*{.d}'];
+        yield 'attributes with marks in a run' => ["[a]{title=\"*\"}{lang=\"*\"}\nc*{.d}\n\n*{title=\"*b\"} a\n  c*{.d}", 'c*{.d} a c*{.d}'];
+        yield 'attributes with a mark in a highlight' => ["[x](u){=[a]{title=\"*b\"}=}\nc*{.d}\n\n[x](u){a=[b]{title=\"*b\"}\nc*{.d}", '{= =} c*{.d} {a= c*{.d}'];
+        yield 'attributes behind strong with a highlight' => ["*{=hi=} there\nworld*{.c} d", '* there world* d'];
         yield 'attributes behind hosts in verse and cells' => ["::: |\na*{.b} *a*{.c} {+a+}{.d}\n:::\n\n| a*{.b} | *a*{.b} |{.c}", 'a*{.b} a*{.b}'];
         yield 'attributes behind a number' => ['1){.a} x', 'x'];
         yield 'strong in emphasis' => ['/*a b*/, /*c /d/ e*/{.x} and x/*.js, y/*.css or /* f */', ', and x/*.js, y/*.css or /* f */'];
@@ -197,7 +206,23 @@ final class ColorGuardTest extends TestCase
         yield 'quote marks below an empty quote in an item' => ["- >\n  > a\n  > b\n\n- > >\n> c", 'a b c'];
         yield 'comment below an abbreviation' => ["*[HT]: a\n%% b\nc", 'a c'];
         yield 'attributes behind a block of spaces' => ['[a]{ }{.b} [c]{  }', ''];
+        yield 'C2-B-084 text below a comment below an abbreviation' => ["*[HT]: a *b*\n%% n\n  *c* `d` [e](f){.g}\n\n*[HT]: a\n  *b*\n  %% n\n  *c*\n# d\n\n*[HT]: a\n%% n\n# d\n\n*[HT]: a\n%% n\n- d", 'a *b* a *b* # d a a d'];
+        yield 'fences in a description in an item' => ["- :: t\n  : ```php {.x}\n    *a*\n    ```\n\n  : - ::: note {.x}\n      b\n      :::\n\n> 1. :: t\n>    : ```\n>      *c*\n>      ```\n\nd\n  : ```", 't b t d : ```'];
+        yield 'C2-I-074 attributes behind an image with a caret' => ["![^a](b){.c} ![^a][r]{.c} ![^a [b]](c){.d}\n\n[^a](b){.c} ![^a]{.c} d\n\n[r]: /u", '^a [b] (b){.c} ! d'];
+        yield 'fence in a footnote below a byte order mark' => ["\xEF\xBB\xBF[^a]: ```php {.x}\n  *a*\n  ```\n\nb", "\xEF\xBB\xBF : b"];
+        yield 'div in a footnote below a byte order mark' => ["\xEF\xBB\xBF[^a]: ::: note {.x}\n  b\n  :::", "\xEF\xBB\xBF : b"];
+        yield 'C2-I-043 attributes behind the mark of a braced opener' => ["*a\nb{*{.c}\n\n{*a\nb*{.c}", '*a b{*{.c} {*a b*{.c}'];
+        yield 'C2-B-092 attribute line of an item below a byte order mark' => ["\xEF\xBB\xBF[^a]: 1. {.b}\n     c", "\xEF\xBB\xBF : 1. {.b} c"];
         yield 'typography' => ['a -- b --- c ... d --> e <= f != g (tm) h +- i', 'a b c d e f g h i'];
+    }
+
+    public function testQuoteMarksInALinkLabelKeepTheirColor(): void
+    {
+        $html = $this->highlight("> [foo][r\n> s] a\n\n> > ![foo\n> > b][r\n> s\n> > t]{.x}\n\n[r s]: /u");
+
+        self::assertStringContainsString('<span class="hl-property">&gt;</span> <span class="hl-type">s]</span> a', $html);
+        self::assertStringContainsString('<span class="hl-property">&gt;</span> <span class="hl-type">t]</span><span class="hl-attribute">{.x}</span>', $html);
+        self::assertSame(9, substr_count($html, '<span class="hl-property">&gt;</span>'));
     }
 
     #[DataProvider('constructs')]

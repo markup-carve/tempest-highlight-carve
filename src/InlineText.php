@@ -31,6 +31,13 @@ final class InlineText
     private const string SPAN_ATTRIBUTES = '/\G(?:' . LineShape::ATTRIBUTE_BLOCK . '|\{ *\})/';
 
     /**
+     * The start of an attribute block with an unquoted value, open for a quantifier.
+     */
+    private const string UNQUOTED_VALUE = '/\G\{ *[A-Za-z_][A-Za-z0-9_-]*=[^\s"\'\\\\|}]';
+
+    private const string ATTRIBUTE_RUN = '/\G(?:' . LineShape::ATTRIBUTE_BLOCK . '|\{ *\})++/';
+
+    /**
      * An attribute sequence with an empty block in it, up to the last one.
      */
     private const string EMPTY_BLOCKS = '/\G(?:(?:' . LineShape::ATTRIBUTE_BLOCK . ')*+\{ *\})++/';
@@ -214,14 +221,19 @@ final class InlineText
     {
         if (!$this->hostsComplete) {
             $this->hostsComplete = true;
+            $emphasis = [];
             foreach ((new CarveLanguage())->getPatterns() as $pattern) {
                 $type = $pattern->getTokenType();
                 if ($type === TokenTypeEnum::GENERIC || ($type === TokenTypeEnum::ATTRIBUTE && $pattern instanceof CarvePattern)) {
                     foreach ($pattern->match($this->source)['match'] ?? [] as [$value, $offset]) {
                         $this->hostEnds[$offset + strlen($value)] = true;
                     }
+                    if ($pattern instanceof CarvePattern) {
+                        $emphasis[] = $pattern->getPattern();
+                    }
                 }
             }
+            $this->addJoinedHosts($emphasis);
             preg_match_all('/(?<![A-Za-z0-9]):[A-Za-z0-9+_-]++:(?=\{)/', $this->source, $symbols, PREG_OFFSET_CAPTURE);
             foreach ($symbols[0] as [$value, $offset]) {
                 $this->hostEnds[$offset + strlen($value)] = true;
@@ -229,6 +241,64 @@ final class InlineText
         }
 
         return $this->hostEnds;
+    }
+
+    /**
+     * The ends of emphasis over more than one line of a paragraph, where attributes follow that have no host yet.
+     *
+     * @param list<string> $patterns
+     */
+    private function addJoinedHosts(array $patterns): void
+    {
+        preg_match_all('/(?:(?<!\{)[*\/]|[*\/_~=+-]\})\K\{/', $this->source, $blocks, PREG_OFFSET_CAPTURE);
+        $open = array_diff_key(array_column($blocks[0], 0, 1), $this->hostEnds);
+        if ($open === []) {
+            return;
+        }
+        $lines = LineShape::joinedLines($this->source);
+        // No mark in attributes opens emphasis, and neither does the marker of an item that they stand at.
+        $hosts = $this->hostEnds;
+        $hidden = [];
+        foreach (LineShape::itemMarkers($this->source) as [$marker, $at]) {
+            $hosts[$at + strlen($marker)] = true;
+            $hidden[$at] = strlen($marker);
+        }
+        ksort($hosts);
+        $until = $unfinished = 0;
+        foreach ($hosts as $at => $_) {
+            // A value inside one that no brace ends has no end either.
+            if ($at < $until || ($this->source[$at] ?? '') !== '{' || ($at < $unfinished && preg_match(self::UNQUOTED_VALUE . '/', $this->source, $value, 0, $at) === 1)) {
+                continue;
+            }
+            if (preg_match(self::ATTRIBUTE_RUN, $this->source, $run, 0, $at) === 1) {
+                $hidden[$at] = strlen($run[0]);
+                $until = $at + $hidden[$at];
+            } elseif (preg_match(self::UNQUOTED_VALUE . '++/', $this->source, $value, 0, $at) === 1) {
+                $unfinished = $at + strlen($value[0]);
+            }
+        }
+        foreach ($this->views() as $view) {
+            $length = strlen($view);
+            foreach ($hidden as $at => $count) {
+                for ($end = min($length, $at + $count); $at < $end; $at++) {
+                    $view[$at] = $view[$at] === "\n" ? "\n" : "\x01";
+                }
+            }
+            foreach ($lines as $line => $_) {
+                for ($at = $line - 1, $end = min($length, $line + ($this->quotes[$line] ?? 0)); $at < $end; $at++) {
+                    $view[$at] = ' ';
+                }
+            }
+            foreach ($patterns as $pattern) {
+                preg_match_all($pattern . $this->modifier, $view, $found, PREG_OFFSET_CAPTURE);
+                foreach ($found['match'] as [$value, $offset]) {
+                    // The mark of a braced opener pairs with no bare one.
+                    if (isset($open[$offset + strlen($value)]) && ($offset === 0 || $view[$offset - 1] !== '{')) {
+                        $this->hostEnds[$offset + strlen($value)] = true;
+                    }
+                }
+            }
+        }
     }
 
     /**
@@ -331,6 +401,8 @@ final class InlineText
         }
         $destinations = new LinkDestination($text);
         $brackets = $sigils = $images = [];
+        $alternatives = str_contains($text, '%%') && str_contains($text, '![') ? $this->alternatives($text, $start) : [];
+        $covered = 0;
         $lastRuns = $innermost = null;
         $at = 0;
         while (preg_match(self::ATOM, $text, $match, PREG_OFFSET_CAPTURE, $at) === 1) {
@@ -340,7 +412,8 @@ final class InlineText
             if ($atom === '[') {
                 $brackets[] = $innermost = $at;
                 $images[] = $offset > $before && $text[$offset - 1] === '!';
-                $sigils[] = isset($this->leaves[$start + $offset]) ? '::' : ($offset > $before && preg_match(self::BRACKET_SIGIL, substr($text, max($before, $offset - 64), min($offset - $before, 64)), $name) === 1 ? $name[0] : null);
+                $covered = max($covered, $alternatives[$at] ?? 0);
+                $sigils[] = $this->sigil($text, $start, $offset, $before);
             } elseif ($atom === ']') {
                 $open = array_pop($brackets);
                 $sigil = array_pop($sigils);
@@ -348,16 +421,13 @@ final class InlineText
                 if ($open === null) {
                     continue;
                 }
-                if ($text[$open] === '^') {
+                // No tail follows a footnote or directive.
+                $close = $sigil === null && ($image || $text[$open] !== '^') ? self::tailEnd($text, $open, $at, $destinations) : null;
+                if ($close === null && $text[$open] === '^') {
                     // C2-I-087: a footnote reference takes no tail.
                     $this->hostEnds[$start + $at] = true;
 
                     continue;
-                }
-                // No tail follows a footnote or directive.
-                $close = $sigil === null && ($text[$at] ?? '') === '(' ? $destinations->end($at) : null;
-                if ($sigil === null && $close === null && ($text[$at] ?? '') === '[' && preg_match(self::REFERENCE_LABEL, $text, $label, 0, $at) === 1 && ($label[0] !== '[]' || strspn($text, " \t\r\n", $open) < $offset - $open)) {
-                    $close = $at + strlen($label[0]);
                 }
                 $attributes = $close === null && ($text[$at] ?? '') === '{' && preg_match(self::SPAN_ATTRIBUTES, $text, $match, 0, $at) === 1 ? $match[0] : null;
                 if ($close !== null) {
@@ -379,13 +449,13 @@ final class InlineText
                     if ($sigil === null) {
                         $opener = $image ? '![' : '[';
                         $this->linkTokens[] = [$opener, $start + $open - strlen($opener)];
-                        $this->linkTokens[] = [substr($text, $offset, $at - $offset), $start + $offset];
+                        $this->addLinkToken(substr($text, $offset, $at - $offset), $start + $offset);
                     }
                 } elseif ($attributes !== null && $sigil === null) {
                     $this->spanTokens[] = [substr($text, $open - 1, $at - $open + 1) . $attributes, $start + $open - 1];
                 } elseif ($sigil === null && (!$image || $at === $offset + 1)) {
                     $from = $image ? $open - 2 : $open - 1;
-                    $this->linkTokens[] = [substr($text, $from, $at - $from), $start + $from];
+                    $this->addLinkToken(substr($text, $from, $at - $from), $start + $from);
                 }
             } elseif ($atom[0] === '`') {
                 $run = strlen($atom);
@@ -403,7 +473,7 @@ final class InlineText
                 $at = $close;
                 $this->hostEnds[$start + $at] = true;
             } elseif ($atom === '%%') {
-                if ($verse) {
+                if ($verse || $offset < $covered) {
                     continue;
                 }
                 $at = $offset + strcspn($text, "\n", $offset);
@@ -419,6 +489,80 @@ final class InlineText
                 $this->mask($start + $offset, strlen($atom));
             }
         }
+    }
+
+    /**
+     * A token of a link, in parts where the quote marks of a line stand in its label.
+     */
+    private function addLinkToken(string $token, int $start): void
+    {
+        $at = $from = 0;
+        foreach ($this->quotes === [] ? [] : explode("\n", $token) as $row => $line) {
+            if ($row > 0 && isset($this->quotes[$start + $at])) {
+                $this->linkTokens[] = [substr($token, $from, $at - 1 - $from), $start + $from];
+                $from = $at + $this->quotes[$start + $at];
+            }
+            $at += strlen($line) + 1;
+        }
+        $this->linkTokens[] = [substr($token, $from), $start + $from];
+    }
+
+    /**
+     * The mark of a footnote or directive before the bracket at `$offset`, with no atom before it since `$before`.
+     */
+    private function sigil(string $text, int $start, int $offset, int $before): ?string
+    {
+        return isset($this->leaves[$start + $offset]) ? '::' : ($offset > $before && preg_match(self::BRACKET_SIGIL, substr($text, max($before, $offset - 64), min($offset - $before, 64)), $name) === 1 ? $name[0] : null);
+    }
+
+    /**
+     * The end of the destination or label at `$at`, behind the brackets whose text starts at `$open`.
+     */
+    private static function tailEnd(string $text, int $open, int $at, LinkDestination $destinations): ?int
+    {
+        $close = ($text[$at] ?? '') === '(' ? $destinations->end($at) : null;
+        if (($text[$at] ?? '') === '[' && preg_match(self::REFERENCE_LABEL, $text, $label, 0, $at) === 1 && ($label[0] !== '[]' || strspn($text, " \t\r\n", $open) < $at - 1 - $open)) {
+            $close = $at + strlen($label[0]);
+        }
+
+        return $close;
+    }
+
+    /**
+     * The end of each alternative text by its start, with every `%%` read as text: none of it is a comment (C2-I-074).
+     *
+     * @return array<int, int>
+     */
+    private function alternatives(string $text, int $start): array
+    {
+        $destinations = new LinkDestination($text);
+        $ends = $brackets = [];
+        $lastRuns = self::lastRuns($text);
+        $at = $label = 0;
+        while (preg_match(self::ATOM, $text, $match, PREG_OFFSET_CAPTURE, $at) === 1) {
+            [$atom, $offset] = $match[0];
+            $before = $at;
+            $at = $offset + strlen($atom);
+            if ($atom === '[') {
+                $image = $offset > $before && $text[$offset - 1] === '!';
+                $brackets[] = [$at, $image && $offset >= $label, $this->sigil($text, $start, $offset, $before) === null && ($image || ($text[$at] ?? '') !== '^')];
+                if ($at > $label && (($text[$at] ?? '') === '^' || ($offset > 0 && $text[$offset - 1] === ']')) && preg_match('/\G(?:\\\\.|[^\\\\\]])++/s', $text, $run, 0, $at) === 1) {
+                    // An image that starts in a label does not cover it.
+                    $label = $at + strlen($run[0]);
+                }
+            } elseif ($atom === ']' && $brackets !== []) {
+                [$open, $image, $tailed] = array_pop($brackets);
+                $close = $tailed ? self::tailEnd($text, $open, $at, $destinations) : null;
+                if ($image && $close !== null) {
+                    $ends[$open] = $offset;
+                }
+                $at = $close ?? $at;
+            } elseif ($atom[0] === '`' && ($lastRuns[strlen($atom)] ?? 0) > $offset) {
+                $at = LineShape::codeSpanEnd($text, $at, strlen($atom)) ?? $at;
+            }
+        }
+
+        return $ends;
     }
 
     /**
