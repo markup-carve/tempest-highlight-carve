@@ -412,13 +412,13 @@ final class InlineText
                     if ($sigil === null) {
                         $opener = $image ? '![' : '[';
                         $this->linkTokens[] = [$opener, $start + $open - strlen($opener)];
-                        $this->linkTokens[] = [substr($text, $offset, $at - $offset), $start + $offset];
+                        $this->addLinkToken(substr($text, $offset, $at - $offset), $start + $offset);
                     }
                 } elseif ($attributes !== null && $sigil === null) {
                     $this->spanTokens[] = [substr($text, $open - 1, $at - $open + 1) . $attributes, $start + $open - 1];
                 } elseif ($sigil === null && (!$image || $at === $offset + 1)) {
                     $from = $image ? $open - 2 : $open - 1;
-                    $this->linkTokens[] = [substr($text, $from, $at - $from), $start + $from];
+                    $this->addLinkToken(substr($text, $from, $at - $from), $start + $from);
                 }
             } elseif ($atom[0] === '`') {
                 $run = strlen($atom);
@@ -452,6 +452,23 @@ final class InlineText
                 $this->mask($start + $offset, strlen($atom));
             }
         }
+    }
+
+    /**
+     * A token of a link, in parts where the quote marks of a line stand in its label.
+     */
+    private function addLinkToken(string $token, int $start): void
+    {
+        $at = $start;
+        foreach (explode("\n", $token) as $row => $line) {
+            if ($row > 0 && isset($this->quotes[$at])) {
+                $this->linkTokens[] = [substr($token, 0, $at - 1 - $start), $start];
+                $token = substr($token, $at + $this->quotes[$at] - $start);
+                $start = $at + $this->quotes[$at];
+            }
+            $at += strlen($line) + 1;
+        }
+        $this->linkTokens[] = [$token, $start];
     }
 
     /**

@@ -206,6 +206,15 @@ final class ColorGuardTest extends TestCase
         yield 'typography' => ['a -- b --- c ... d --> e <= f != g (tm) h +- i', 'a b c d e f g h i'];
     }
 
+    public function testQuoteMarksInALinkLabelKeepTheirColor(): void
+    {
+        $html = $this->highlight("> [foo][r\n> s] a\n\n> > ![foo\n> > b][r\n> s\n> > t]{.x}\n\n[r s]: /u");
+
+        self::assertStringContainsString('<span class="hl-property">&gt;</span> <span class="hl-type">s]</span> a', $html);
+        self::assertStringContainsString('<span class="hl-property">&gt;</span> <span class="hl-type">t]</span><span class="hl-attribute">{.x}</span>', $html);
+        self::assertSame(9, substr_count($html, '<span class="hl-property">&gt;</span>'));
+    }
+
     #[DataProvider('constructs')]
     public function testMarksAreColoredAndTextIsNot(string $source, string $text): void
     {
