@@ -1251,7 +1251,7 @@ final class LineShape
             $this->inlineOpen = !$inside && !$comment;
         }
         $rows = $this->rows[$offset] ?? [];
-        $literal = $this->regions[$this->inlineStart]['literal'] ?? ($this->abbreviation && !$state['lazy']);
+        $literal = $this->regions[$this->inlineStart]['literal'] ?? ($this->abbreviation && !$comment && !$state['lazy']);
         if ($rows !== [] || $literal || strpbrk($line, InlineText::MARKS) !== false) {
             $this->regions[$this->inlineStart] = ['end' => $offset + strlen($line), 'verse' => isset($this->text->ends[$offset]), 'rows' => $rows, 'literal' => $literal];
         }
