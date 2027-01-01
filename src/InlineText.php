@@ -384,14 +384,14 @@ final class InlineText
                 if ($open === null) {
                     continue;
                 }
-                if ($text[$open] === '^') {
+                // No tail follows a footnote or directive.
+                $close = $sigil === null && ($image || $text[$open] !== '^') ? self::tailEnd($text, $open, $at, $destinations) : null;
+                if ($close === null && $text[$open] === '^') {
                     // C2-I-087: a footnote reference takes no tail.
                     $this->hostEnds[$start + $at] = true;
 
                     continue;
                 }
-                // No tail follows a footnote or directive.
-                $close = $sigil === null ? self::tailEnd($text, $open, $at, $destinations) : null;
                 $attributes = $close === null && ($text[$at] ?? '') === '{' && preg_match(self::SPAN_ATTRIBUTES, $text, $match, 0, $at) === 1 ? $match[0] : null;
                 if ($close !== null) {
                     $this->mask($start + $at, $close - $at);
