@@ -243,8 +243,9 @@ final class InlineText
      */
     private function addJoinedHosts(array $patterns): void
     {
-        preg_match_all('/(?:[*\/]|[*\/_~=+-]\})\K\{/', $this->source, $blocks, PREG_OFFSET_CAPTURE);
-        if (array_diff_key(array_column($blocks[0], 0, 1), $this->hostEnds) === []) {
+        preg_match_all('/(?:(?<!\{)[*\/]|[*\/_~=+-]\})\K\{/', $this->source, $blocks, PREG_OFFSET_CAPTURE);
+        $open = array_diff_key(array_column($blocks[0], 0, 1), $this->hostEnds);
+        if ($open === []) {
             return;
         }
         $lines = LineShape::joinedLines($this->source);
@@ -258,7 +259,10 @@ final class InlineText
             foreach ($patterns as $pattern) {
                 preg_match_all($pattern . $this->modifier, $view, $found, PREG_OFFSET_CAPTURE);
                 foreach ($found['match'] as [$value, $offset]) {
-                    $this->hostEnds[$offset + strlen($value)] = true;
+                    // The mark of a braced opener pairs with no bare one.
+                    if (isset($open[$offset + strlen($value)]) && ($offset === 0 || $view[$offset - 1] !== '{')) {
+                        $this->hostEnds[$offset + strlen($value)] = true;
+                    }
                 }
             }
         }

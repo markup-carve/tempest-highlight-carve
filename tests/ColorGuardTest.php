@@ -206,6 +206,7 @@ final class ColorGuardTest extends TestCase
         yield 'C2-I-074 attributes behind an image with a caret' => ["![^a](b){.c} ![^a][r]{.c} ![^a [b]](c){.d}\n\n[^a](b){.c} ![^a]{.c} d\n\n[r]: /u", '^a [b] (b){.c} ! d'];
         yield 'fence in a footnote below a byte order mark' => ["\xEF\xBB\xBF[^a]: ```php {.x}\n  *a*\n  ```\n\nb", "\xEF\xBB\xBF : b"];
         yield 'div in a footnote below a byte order mark' => ["\xEF\xBB\xBF[^a]: ::: note {.x}\n  b\n  :::", "\xEF\xBB\xBF : b"];
+        yield 'C2-I-043 attributes behind the mark of a braced opener' => ["*a\nb{*{.c}\n\n{*a\nb*{.c}", '*a b{*{.c} {*a b*{.c}'];
         yield 'typography' => ['a -- b --- c ... d --> e <= f != g (tm) h +- i', 'a b c d e f g h i'];
     }
 
