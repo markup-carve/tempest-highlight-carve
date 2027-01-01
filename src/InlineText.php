@@ -322,13 +322,13 @@ final class InlineText
                     continue;
                 }
                 $close = ($text[$at] ?? '') === '(' ? $destinations->end($at) : null;
-                if ($close === null && preg_match(self::REFERENCE_LABEL, $text, $label, 0, $at) === 1 && ($label[0] !== '[]' || strspn($text, " \t\r\n", $open) < $offset - $open)) {
+                if ($close === null && ($text[$at] ?? '') === '[' && preg_match(self::REFERENCE_LABEL, $text, $label, 0, $at) === 1 && ($label[0] !== '[]' || strspn($text, " \t\r\n", $open) < $offset - $open)) {
                     $close = $at + strlen($label[0]);
                 }
                 if ($close !== null) {
                     $this->mask($start + $at, $close - $at);
                     $at = $close;
-                } elseif (!$sigil && preg_match(self::SPAN_ATTRIBUTES, $text, $match, 0, $at) !== 1 && ($open !== $innermost || !$this->isShortcut(substr($text, $open, $offset - $open)))) {
+                } elseif (!$sigil && (($text[$at] ?? '') !== '{' || preg_match(self::SPAN_ATTRIBUTES, $text, $match, 0, $at) !== 1) && ($open !== $innermost || !$this->isShortcut(substr($text, $open, $offset - $open)))) {
                     continue;
                 }
                 $this->links[] = [$start + $open, $start + $offset];
