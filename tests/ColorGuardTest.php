@@ -75,6 +75,11 @@ final class ColorGuardTest extends TestCase
         yield 'quote in a description' => [":: T\n: > - q\n\n> :: U\n> : > r", 'T q U r'];
         yield 'quote mark in lazy text' => ["a\n> b\n\n> c\n> > d\n\n- e\n  > f", 'a > b c > d e > f'];
         yield 'quotes around a fence' => ["> > ```\n> > x\n> > > y\n> > ```", ''];
+        yield 'C2-B-081 blocks behind a label in an item' => ["- [^n]: {{ a.crv }}\n- [^n]: # h\n- [^n]: | a |\n- [^n]: ```\n  x", ': {{ a.crv }} : # h : | a | : ``` x'];
+        yield 'C2-B-081 blocks behind a label in a quote' => ["> [^{note}]: | a |\n\n> [^n]: {.a}", ': | a | : {.a}'];
+        yield 'C2-B-081 blocks behind a label in a div' => ["::: note\n[^n]: | a |\n\n[^n]: - a\n\n[^n]: {{ a.crv }}\n:::", ': | a | : - a : {{ a.crv }}'];
+        yield 'C2-B-081 blocks behind a label in an attached block' => ["- a\n+\n[^n]: | a |", 'a : | a |'];
+        yield 'blocks behind a footnote label' => ["[^{n}]: | a |\n\n[^m]: {{ a.crv }}", 'a'];
         yield 'plus below a term in an item' => ["- :: T\n+\nc", 'T + c'];
         yield 'plus below a comment in an item' => ["- # H\n%% note\n+\n# Next", ''];
         yield 'plus below more of a quoted footnote' => ["[^a]: > q\n\n  more\n+\n# H", 'q more + # H'];
