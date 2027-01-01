@@ -184,6 +184,7 @@ final class ColorGuardTest extends TestCase
         yield 'C2-B-239 span behind the shape of a leaf extension' => ["a\n::a[b]{.c}\n\nd ::a[e]{}{.c}\n\n: ::a[f]{.c}", 'a ::a d ::a : ::a'];
         yield 'leaf extension in a description' => [":: t\n: ::a[b]{.c}\n: - ::a[d]{.c}\n\n: > ::a[e]", 't b d e'];
         yield 'quote marks below a marker with a comment' => ["1. %% n\n> a\n> b\n\n- > %% n\n> - c", 'a b c'];
+        yield 'quote marks below a block in a description' => [":: t\n: {.a}\n- > b\n\n:: t\n: {{ a.crv }}\n  > c\n  > d", 't {.a} b t c d'];
         yield 'typography' => ['a -- b --- c ... d --> e <= f != g (tm) h +- i', 'a b c d e f g h i'];
     }
 
