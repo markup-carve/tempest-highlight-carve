@@ -49,8 +49,6 @@ final readonly class CarveAttributeBlockPattern implements Pattern
 
     private const string LINE = '/^(?:\xEF\xBB\xBF)?' . LineShape::CONTAINER_PREFIX . '[ \t]*(?:' . LineShape::ATTRIBUTE_BLOCK . ')+[ \t]*\r?$/';
 
-    private const string BODY_LINE = '/^: +(?:' . LineShape::ATTRIBUTE_BLOCK . ')+[ \t]*\r?$/';
-
     private const string PREFIX = '/^' . LineShape::CONTAINER_PREFIX . '/';
 
     private const string CELL_START = '/\|=?(?:' . LineShape::CELL_ALIGNMENT . ')?$/';
@@ -74,7 +72,6 @@ final readonly class CarveAttributeBlockPattern implements Pattern
         $rows = LineShape::tableRows($content);
         $inline = LineShape::inline($content);
         $defined = LineShape::linkDefinitions($content)->attributes;
-        $bodies = null;
         $target = 0;
         $matches = [];
         $offset = 0;
@@ -82,15 +79,16 @@ final readonly class CarveAttributeBlockPattern implements Pattern
         foreach ($lines as $index => $line) {
             if (str_contains($line, '{') && !$states[$offset]['opaque'] && preg_match_all(self::RUN, $line, $runs, PREG_OFFSET_CAPTURE)) {
                 $row = isset($rows[$offset]);
+                $item = LineShape::asItem($content, $offset, $line);
                 $cells = array_flip($rows[$offset] ?? []);
-                $block = !$row && !$states[$offset]['lazy'] && !$states[$offset]['lineBlock'] && (preg_match(self::LINE, $line) === 1 || (preg_match(self::BODY_LINE, $line) === 1 && isset(($bodies ??= array_flip(array_column((new CarveDefinitionBodyPattern())->match($content)['match'], 1)))[$offset])));
+                $block = !$row && !$states[$offset]['lazy'] && !$states[$offset]['lineBlock'] && preg_match(self::LINE, $item) === 1;
                 if ($block && $index >= $target) {
                     $target = self::target($lines, $index);
                 }
                 // At the end of the source the block may still be to come, as in a snippet.
                 $block = $block && ($target >= count($lines) - 1 || trim($lines[$target], " \t\r>") !== '');
                 foreach ($runs[0] as [$run, $at]) {
-                    if (!$block && !isset($defined[$offset + $at]) && !self::marksItem($line, $at, $states[$offset]['continues']) && !($at > 0 && str_contains(self::HOST_ENDS, $line[$at - 1]) && isset($inline->hostEnds()[$offset + $at])) && !($row && ($offset + $at > end($rows[$offset]) || self::opensCell($line, $at, $offset, $cells)))) {
+                    if (!$block && !isset($defined[$offset + $at]) && !self::marksItem($item, $at, $states[$offset]['continues']) && !($at > 0 && str_contains(self::HOST_ENDS, $line[$at - 1]) && isset($inline->hostEnds()[$offset + $at])) && !($row && ($offset + $at > end($rows[$offset]) || self::opensCell($line, $at, $offset, $cells)))) {
                         continue;
                     }
                     if (!str_contains($run, '}{')) {
