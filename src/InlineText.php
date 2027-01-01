@@ -38,7 +38,7 @@ final class InlineText
     /**
      * What makes the brackets behind it an inline footnote or directive.
      */
-    private const string BRACKET_SIGIL = '/(?:\^|(?<![A-Za-z0-9_\/\\\\:]):[A-Za-z_][A-Za-z0-9_-]*(?<![_-])|(?<!\S)::[A-Za-z_][A-Za-z0-9_-]*(?<![_-]))$/';
+    private const string BRACKET_SIGIL = '/(?:\^|(?<![A-Za-z0-9_\/\\\\:]):[A-Za-z_][A-Za-z0-9_-]*(?<![_-])|(?<!\S)::[A-Za-z_][A-Za-z0-9_-]*(?<![_-]))\z/';
 
     /**
      * How many levels of links and images in link text get a view. Deeper ones count as text of the last level, which

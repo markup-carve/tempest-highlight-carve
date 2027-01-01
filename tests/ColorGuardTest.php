@@ -174,6 +174,7 @@ final class ColorGuardTest extends TestCase
         yield 'C2-I-101 shortcut over two lines of a quote' => ["> [ab\n> cd]\n\n- > > [ab\n  > > cd]\n\n[ab cd]: /u", 'ab cd ab cd'];
         yield 'C2-I-036 attributes behind an empty block' => ["[a]{}{.b} [a]{.b}{}{.c} :kbd[a]{}{.b}\n\n::a[x]{}{.b}", '{} a {} x {}'];
         yield 'attributes behind an empty block of other hosts' => ['*a*{}{.b} [a](u){}{.b} ^[a]{}{.b} `a`{}{.b}', '{}{.b} {}{.b} a {}{.b} {}{.b}'];
+        yield 'link below the name of a directive' => ["a :kbd\n[b](u)\n\na ^\n[b](u)", 'a :kbd a ^'];
         yield 'typography' => ['a -- b --- c ... d --> e <= f != g (tm) h +- i', 'a b c d e f g h i'];
     }
 
