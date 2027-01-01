@@ -349,7 +349,7 @@ final class InlineText
                     $this->mask($start + $at, $close - $at);
                     $at = $close;
                     $sigil = null;
-                } elseif ($sigil === null && $attributes === null && ($open !== $innermost || !$this->isShortcut(substr($text, $open, $offset - $open)))) {
+                } elseif ($sigil === null && $attributes === null && ($open !== $innermost || !$this->isShortcut(substr($text, $open, $offset - $open), $start + $open))) {
                     continue;
                 }
                 $this->links[] = [$start + $open, $start + $offset];
@@ -402,11 +402,20 @@ final class InlineText
 
     /**
      * Whether the text between brackets is a shortcut reference to a link definition (C2-I-072, C2-I-101).
-     * A label holds no bracket, so only the innermost pairs are asked.
+     * A label holds no bracket, so only the innermost pairs are asked, and no quote marks of its lines (C2-I-101).
      */
-    private function isShortcut(string $text): bool
+    private function isShortcut(string $text, int $start): bool
     {
-        return $this->labels !== [] && !str_starts_with($text, '@') && isset($this->labels[LinkDefinition::fold($text)]);
+        if ($this->labels === [] || str_starts_with($text, '@')) {
+            return false;
+        }
+        $label = '';
+        foreach (explode("\n", $text) as $line) {
+            $label .= substr($line, $label === '' ? 0 : $this->quotes[$start] ?? 0) . "\n";
+            $start += strlen($line) + 1;
+        }
+
+        return isset($this->labels[LinkDefinition::fold($label)]);
     }
 
     /**
