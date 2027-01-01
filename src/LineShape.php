@@ -151,7 +151,7 @@ final class LineShape
      */
     public static function openers(string $content, string $opener): array
     {
-        preg_match_all('/^(?:\A\xEF\xBB\xBF)?' . self::CONTAINER_PREFIX . '(?<colon>: ' . self::CONTAINER_PREFIX . ')?(?<opener>[ \t]*' . $opener . '[^\n]*)$/m', $content, $candidates, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+        preg_match_all('/^(?:\A\xEF\xBB\xBF)?' . self::CONTAINER_PREFIX . '(?<colon>[ \t]*: ' . self::CONTAINER_PREFIX . ')?(?<opener>[ \t]*' . $opener . '[^\n]*)$/m', $content, $candidates, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
         $states = self::states($content);
         $bodyText = self::text($content)->ends;
         $descriptions = self::scan($content)->descriptionLines;
