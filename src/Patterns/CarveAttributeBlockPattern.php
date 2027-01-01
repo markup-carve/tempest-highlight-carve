@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MarkupCarve\TempestHighlight\Patterns;
 
+use MarkupCarve\TempestHighlight\FencePrefix;
 use MarkupCarve\TempestHighlight\LineShape;
 use Tempest\Highlight\IsPattern;
 use Tempest\Highlight\Pattern;
@@ -49,6 +50,8 @@ final readonly class CarveAttributeBlockPattern implements Pattern
 
     private const string LINE = '/^(?:\xEF\xBB\xBF)?' . LineShape::CONTAINER_PREFIX . '[ \t]*(?:' . LineShape::ATTRIBUTE_BLOCK . ')+[ \t]*\r?$/';
 
+    private const string ATTRIBUTES = '/^[ \t]*(?:' . LineShape::ATTRIBUTE_BLOCK . ')+[ \t]*\r?$/';
+
     private const string PREFIX = '/^' . LineShape::CONTAINER_PREFIX . '/';
 
     private const string CELL_START = '/\|=?(?:' . LineShape::CELL_ALIGNMENT . ')?$/';
@@ -72,7 +75,8 @@ final readonly class CarveAttributeBlockPattern implements Pattern
         $rows = LineShape::tableRows($content);
         $inline = LineShape::inline($content);
         $defined = LineShape::linkDefinitions($content)->attributes;
-        $target = 0;
+        $checked = 0;
+        $taken = false;
         $matches = [];
         $offset = 0;
         $lines = explode("\n", LineShape::text($content)->view(true));
@@ -82,11 +86,10 @@ final readonly class CarveAttributeBlockPattern implements Pattern
                 $item = LineShape::asItem($content, $offset, $line);
                 $cells = array_flip($rows[$offset] ?? []);
                 $block = !$row && !$states[$offset]['lazy'] && !$states[$offset]['lineBlock'] && preg_match(self::LINE, $item) === 1;
-                if ($block && $index >= $target) {
-                    $target = self::target($lines, $index);
+                if ($block && $index >= $checked) {
+                    [$checked, $taken] = self::target($lines, $index, LineShape::container($content, $offset, $item));
                 }
-                // At the end of the source the block may still be to come, as in a snippet.
-                $block = $block && ($target >= count($lines) - 1 || trim($lines[$target], " \t\r>") !== '');
+                $block = $block && $taken;
                 foreach ($runs[0] as [$run, $at]) {
                     if (!$block && !isset($defined[$offset + $at]) && !self::marksItem($item, $at, $states[$offset]['continues']) && !($at > 0 && str_contains(self::HOST_ENDS, $line[$at - 1]) && isset($inline->hostEnds()[$offset + $at])) && !($row && ($offset + $at > end($rows[$offset]) || self::opensCell($line, $at, $offset, $cells)))) {
                         continue;
@@ -118,18 +121,26 @@ final readonly class CarveAttributeBlockPattern implements Pattern
     }
 
     /**
-     * The index of the line whose block takes the attribute line at `$index`, which is text above a blank one (C2-B-092).
+     * The index of the line below the attribute lines from `$index` on, and whether a block there takes them. They are
+     * text above a blank line (C2-B-092) and at the end of their container.
      *
      * @param array<int, string> $lines
      * @param int $index
+     * @param \MarkupCarve\TempestHighlight\FencePrefix $container
+     *
+     * @return array{int, bool}
      */
-    private static function target(array $lines, int $index): int
+    private static function target(array $lines, int $index, FencePrefix $container): array
     {
         do {
-            $index++;
-        } while (isset($lines[$index]) && (preg_match('/^[ \t>]*%%(?!%)/', $lines[$index]) === 1 || preg_match(self::LINE, $lines[$index]) === 1));
+            $body = isset($lines[++$index]) ? $container->body($lines[$index]) : '';
+            $blank = $body !== null && trim($body) === '';
+            $inside = $body !== null && ($blank || FencePrefix::indentation($body) >= $container->indent);
+        } while (!$blank && (preg_match('/^[ \t>]*%%(?!%)/', $lines[$index]) === 1 || ($inside && preg_match(self::ATTRIBUTES, $body) === 1)));
+        // At the end of the source the block may still be to come, as in a snippet.
+        $last = !isset($lines[$index]) || ($index === count($lines) - 1 && trim($lines[$index], " \t\r>") === '');
 
-        return $index;
+        return [$index, $last || ($inside && !$blank)];
     }
 
     /**

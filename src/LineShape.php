@@ -404,6 +404,13 @@ final class LineShape
     private ?FencePrefix $describedQuote = null;
 
     /**
+     * The item or description around each attribute line that holds no marker of its own, by offset.
+     *
+     * @var array<int, \MarkupCarve\TempestHighlight\ItemColumn>
+     */
+    private array $attributeOwners = [];
+
+    /**
      * Whether the block that ended on the line above takes a caption (C2-B-147).
      */
     private bool $captionable = false;
@@ -756,6 +763,16 @@ final class LineShape
     public static function asItem(string $content, int $offset, string $line): string
     {
         return isset(self::scan($content)->descriptionLines[$offset]) ? self::bulleted($line) : $line;
+    }
+
+    /**
+     * The quotes, items and description that hold what stands behind the markers of a line, which `asItem()` returned.
+     */
+    public static function container(string $content, int $offset, string $item): FencePrefix
+    {
+        preg_match(self::CONTAINERS, $item, $prefix);
+
+        return new FencePrefix($prefix[0] ?? '', self::scan($content)->attributeOwners[$offset] ?? null);
     }
 
     /**
@@ -1168,6 +1185,10 @@ final class LineShape
             if (!$text) {
                 $described = isset($this->descriptionLines[$offset]) && str_contains($line, '> ') ? self::descriptionPrefix($line) : '';
                 $this->describedQuote = str_contains(self::blank($described), '>') ? new FencePrefix($described) : null;
+            }
+            $inner = self::firstChar($body) === '{' ? $this->innermost($owner) : null;
+            if ($inner?->owns($line, $depth) === true) {
+                $this->attributeOwners[$offset] = $inner;
             }
             $this->trackLabel($line, $body, $depth, $this->lines[$offset]['lazy'], $row, $text);
             if ($this->termPrefix !== null) {
