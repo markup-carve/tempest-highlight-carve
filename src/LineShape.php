@@ -1183,7 +1183,9 @@ final class LineShape
         if ($lazy) {
             $this->lazyLines[$offset] = true;
             $at = $depth = 0;
-            while ($depth++ < $this->quotes && preg_match('/\G[ \t]*>[ \t]?/', $line, $quote, 0, $at) === 1) {
+            // A quote inside an item goes on only in lines indented past the marker (C2-B-025).
+            $owner = end($this->itemColumns) ?: null;
+            while ($depth++ < $this->quotes && ($owner === null || $depth !== $owner->depth + 1 || FencePrefix::indentation(substr($line, $at)) > $owner->column) && preg_match('/\G[ \t]*>[ \t]?/', $line, $quote, 0, $at) === 1) {
                 $at += strlen($quote[0]);
             }
             if ($at > 0) {
