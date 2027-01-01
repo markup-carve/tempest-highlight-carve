@@ -399,6 +399,11 @@ final class LineShape
     private ?ItemColumn $description = null;
 
     /**
+     * The marks before the open paragraph that starts in a quote behind the colon of a description.
+     */
+    private ?FencePrefix $describedQuote = null;
+
+    /**
      * Whether the block that ended on the line above takes a caption (C2-B-147).
      */
     private bool $captionable = false;
@@ -1152,6 +1157,10 @@ final class LineShape
             }
             $this->trackParagraph($body, $depth, $item, $row);
             $this->open = $this->open && !$this->fences->isOpen();
+            if (!$text) {
+                $described = isset($this->descriptionLines[$offset]) && str_contains($line, '> ') ? self::descriptionPrefix($line) : '';
+                $this->describedQuote = str_contains(self::blank($described), '>') ? new FencePrefix($described) : null;
+            }
             $this->trackLabel($line, $body, $depth, $this->lines[$offset]['lazy'], $row, $text);
             if ($this->termPrefix !== null) {
                 $this->descriptionMarks[] = ['::', $offset + $bom + $this->termPrefix];
@@ -1183,8 +1192,12 @@ final class LineShape
         if ($lazy) {
             $this->lazyLines[$offset] = true;
             $at = $depth = 0;
-            // A quote inside an item goes on only in lines indented past the marker (C2-B-025).
-            $owner = end($this->itemColumns) ?: null;
+            // A quote inside an item or description goes on only in lines indented past the marker (C2-B-025).
+            $owner = $this->innermost(end($this->itemColumns) ?: null);
+            if ($this->describedQuote !== null) {
+                $at = $this->describedQuote->marks($line)[1];
+                $depth = $this->quotes;
+            }
             while ($depth++ < $this->quotes && ($owner === null || $depth !== $owner->depth + 1 || FencePrefix::indentation(substr($line, $at)) > $owner->column) && preg_match('/\G[ \t]*>[ \t]?/', $line, $quote, 0, $at) === 1) {
                 $at += strlen($quote[0]);
             }
@@ -1388,14 +1401,27 @@ final class LineShape
         } elseif ($this->descriptionColumn === null || $this->description?->owns($line, $depth) === false) {
             $this->description = null;
         }
-        // The innermost of an item and a description holds the fence.
-        $inner = $this->description;
-        if ($inner !== null && ($owner === null || [$inner->depth, $inner->column] > [$owner->depth, $owner->column])) {
-            $owner = $inner;
-        }
-        $this->fences->open($line, null, $owner, $opens);
+        $this->fences->open($line, null, $this->innermost($owner), $opens);
 
         return $opens;
+    }
+
+    /**
+     * The innermost of an item and the open description.
+     */
+    private function innermost(?ItemColumn $item): ?ItemColumn
+    {
+        $inner = $this->description;
+
+        return $inner !== null && ($item === null || [$inner->depth, $inner->column] > [$item->depth, $item->column]) ? $inner : $item;
+    }
+
+    /**
+     * The markers of a line that opens a description, with a bullet in place of its colon, which holds lines alike.
+     */
+    private static function descriptionPrefix(string $line): string
+    {
+        return preg_match(self::CONTAINERS, substr_replace($line, '-', strcspn($line, ':'), 1), $prefix) === 1 ? $prefix[0] : '';
     }
 
     private function continuesParagraph(string $body, string $line, int $depth, bool $item): bool
