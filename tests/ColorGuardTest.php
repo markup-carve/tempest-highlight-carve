@@ -80,6 +80,8 @@ final class ColorGuardTest extends TestCase
         yield 'C2-B-081 blocks behind a label in a div' => ["::: note\n[^n]: | a |\n\n[^n]: - a\n\n[^n]: {{ a.crv }}\n:::", ': | a | : - a : {{ a.crv }}'];
         yield 'C2-B-081 blocks behind a label in an attached block' => ["- a\n+\n[^n]: | a |", 'a : | a |'];
         yield 'blocks behind a footnote label' => ["[^{n}]: | a |\n\n[^m]: {{ a.crv }}", 'a'];
+        yield 'include in a description' => [":: t\n: {{ a.crv }}\n\n> :: t\n> : - {{ a.crv }}", 't t'];
+        yield 'include behind a colon without a term' => [": {{ a.crv }}\n\n> : {{ a.crv }}", ': {{ a.crv }} : {{ a.crv }}'];
         yield 'plus below a term in an item' => ["- :: T\n+\nc", 'T + c'];
         yield 'plus below a comment in an item' => ["- # H\n%% note\n+\n# Next", ''];
         yield 'plus below more of a quoted footnote' => ["[^a]: > q\n\n  more\n+\n# H", 'q more + # H'];

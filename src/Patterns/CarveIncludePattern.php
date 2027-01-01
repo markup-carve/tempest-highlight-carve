@@ -33,7 +33,8 @@ use Tempest\Highlight\Tokens\TokenTypeEnum;
 #[PatternTest(input: 'a. : {{ a.crv }}', output: null)]
 #[PatternTest(input: '>: {{ a.crv }}', output: null)]
 #[PatternTest(input: '> > > > > > > > > > > > > > > > > > > > > > > > {{ a.crv }}', output: '{{ a.crv }}')]
-#[PatternTest(input: '> : {{ a.crv }}', output: '{{ a.crv }}')]
+#[PatternTest(input: '> : {{ a.crv }}', output: null)]
+#[PatternTest(input: '> :: t' . "\n" . '> : {{ a.crv }}', output: '{{ a.crv }}')]
 #[PatternTest(input: '> {{ a.crv }}', output: '{{ a.crv }}')]
 #[PatternTest(input: '- {{ a.crv }}  ', output: '{{ a.crv }}')]
 #[PatternTest(input: 'See {{ a.crv }} inline.', output: null)]
@@ -53,7 +54,7 @@ final readonly class CarveIncludePattern implements Pattern
 
     public function getPattern(): string
     {
-        return '/^(?<prefix>(?:(?:[ \\t]*> )*+[ \\t]*: )?' . LineShape::CONTAINER_PREFIX . '[ \\t]*)(?<match>' . LineShape::INCLUDE . ')[ \\t]*\\r?$/m';
+        return '/^(?<prefix>(?:(?:[ \\t]*> )*+[ \\t]*+(?<colon>:) )?' . LineShape::CONTAINER_PREFIX . '[ \\t]*)(?<match>' . LineShape::INCLUDE . ')[ \\t]*\\r?$/m';
     }
 
     /**
@@ -63,10 +64,11 @@ final readonly class CarveIncludePattern implements Pattern
     {
         preg_match_all($this->getPattern(), $content, $candidates, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
         $states = LineShape::states($content);
+        $descriptions = array_flip(array_column(LineShape::descriptionMarks($content, ':'), 1));
         $matches = [];
         foreach ($candidates as $candidate) {
             $state = $states[$candidate['prefix'][1]];
-            if (!$state['lazy'] && !$state['lineBlock'] && !$state['opaque']) {
+            if (($candidate['colon'][1] < 0 || isset($descriptions[$candidate['colon'][1]])) && !$state['lazy'] && !$state['lineBlock'] && !$state['opaque']) {
                 $matches[$candidate['match'][1]] = $candidate['match'];
             }
         }
