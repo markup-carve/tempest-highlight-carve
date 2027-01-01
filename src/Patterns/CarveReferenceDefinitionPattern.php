@@ -37,8 +37,11 @@ final readonly class CarveReferenceDefinitionPattern implements Pattern
     {
         $matches = $this->matchView($content)['match'];
         $states = LineShape::states($content);
+        $links = LineShape::linkDefinitions($content)->lines;
+        $defines = static fn (array $match): bool => !$states[$match[1]]['lazy']
+            && (isset($links[$match[1]]) || str_starts_with($match[0], '[^') || str_starts_with($match[0], '*['));
 
-        return ['match' => array_values(array_filter($matches, static fn (array $match): bool => !$states[$match[1]]['lazy']))];
+        return ['match' => array_values(array_filter($matches, $defines))];
     }
 
     public function getTokenType(): TokenTypeEnum

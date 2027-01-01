@@ -1065,7 +1065,8 @@ final class LineShape
         }
         $this->inlineOpen = $inlineOpen;
         $this->trackInline($line, $offset, $inside);
-        if ($label === 0) {
+        // C2-B-084: an abbreviation is defined where a footnote is.
+        if ($label === 0 || (str_starts_with($line, '*[') && ($this->divs > 0 || $this->region !== '') && str_contains($line, ']: '))) {
             $this->lines[$offset]['lazy'] = $this->lines[$offset]['continues'] = true;
         }
     }
