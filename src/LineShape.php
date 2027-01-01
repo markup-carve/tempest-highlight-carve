@@ -1658,7 +1658,7 @@ final class LineShape
     private function startParagraph(string $body, int $depth, bool $item): void
     {
         $text = $item ? (string)preg_replace(self::CONTAINERS, '', $body) : $body;
-        $this->open = !self::closedBlock($text);
+        $this->open = !self::closedBlock($text) && preg_match('/^[ \t]*%%/', $text) !== 1;
         $this->quotes = $depth;
         if ($item) {
             $this->itemColumns[] = new ItemColumn($depth, FencePrefix::indentation($body), $depth === 0 && preg_match(self::FOOTNOTE_PREFIX, substr($body, 0, strlen($body) - strlen($text))) === 1);
