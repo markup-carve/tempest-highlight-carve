@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 namespace MarkupCarve\TempestHighlight\Patterns;
 
-use MarkupCarve\TempestHighlight\LinkDestination;
-use Tempest\Highlight\IsPattern;
+use MarkupCarve\TempestHighlight\LineShape;
 use Tempest\Highlight\Pattern;
 use Tempest\Highlight\PatternTest;
 use Tempest\Highlight\Tokens\TokenTypeEnum;
@@ -28,19 +27,12 @@ use Tempest\Highlight\Tokens\TokenTypeEnum;
 #[PatternTest(input: '[Page Name][]', output: '[Page Name][]')]
 final readonly class CarveLinkPattern implements Pattern
 {
-    use IsPattern;
-
-    public function getPattern(): string
-    {
-        return '/' . LinkDestination::ESCAPED . '|(?<match>\\[(?:\\]\\[[^\\]\\n]+\\]|[^\\]\\n]+\\]\\[[^\\]\\n]*\\]|[^\\]\\n]*\\](?<open>\\()))/';
-    }
-
     /**
      * @return array{match: list<array{string, int}>}
      */
     public function match(string $content): array
     {
-        return ['match' => LinkDestination::matches($this->getPattern(), $content)];
+        return ['match' => LineShape::inline($content)->linkTokens];
     }
 
     public function getTokenType(): TokenTypeEnum

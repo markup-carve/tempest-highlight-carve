@@ -138,7 +138,7 @@ final class ColorGuardTest extends TestCase
         yield 'link behind percent signs in alt text' => ['![a %% b](img.png)', ''];
         yield 'link shape over two cells' => ['| [a `]` | b](u) |', '[a b](u)'];
         yield 'backtick in a reference label' => ['[x][a`b] and `code` and [y](u)', 'and and'];
-        yield 'comment in a reference label' => ["[t][`a` %% b]\n[x][][ %% ]", '['];
+        yield 'comment in a reference label' => ["[t][`a` %% b]\n[x][][ %% ]", '[t][ ['];
         yield 'description shape in a quote below a blank one' => [":: T\n> \n: d", 'T : d'];
         yield 'link shape in a braced comment' => ['[` ] ` {% ](fake) %} end](real)', ''];
         yield 'definition below a long abbreviation' => ["*[HT]: ab\n  mm\n[r]: /u", 'ab mm'];
@@ -160,6 +160,9 @@ final class ColorGuardTest extends TestCase
         yield 'attributes behind hosts in verse and cells' => ["::: |\na*{.b} *a*{.c} {+a+}{.d}\n:::\n\n| a*{.b} | *a*{.b} |{.c}", 'a*{.b} a*{.b}'];
         yield 'attributes behind a number' => ['1){.a} x', 'x'];
         yield 'strong in emphasis' => ['/*a b*/, /*c /d/ e*/{.x} and x/*.js, y/*.css or /* f */', ', and x/*.js, y/*.css or /* f */'];
+        yield 'links around brackets' => ["[![i](j)](k){.c} [a [b] c][r] [[a]{.x}]{.y} ![a [b]](u)\n\n> [a\n> b](c)", 'a [b] c a [b] a b'];
+        yield 'C2-I-072 shortcut references' => ["[r] [s] `[r]` ![r]\n\n[r]: /u", '[s]'];
+        yield 'C2-I-034 braces that are no attributes' => ['[a]{:en_US} [b]{.c', '[a]{:en_US} [b]{.c'];
         yield 'typography' => ['a -- b --- c ... d --> e <= f != g (tm) h +- i', 'a b c d e f g h i'];
     }
 

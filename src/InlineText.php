@@ -82,6 +82,21 @@ final class InlineText
      */
     private array $hostEnds = [];
 
+    /**
+     * Links and references: the whole source, or the brackets and the tail where the text holds brackets or goes over
+     * more than one line. Brackets of such a span or image are among them.
+     *
+     * @var list<array{string, int}>
+     */
+    public private(set) array $linkTokens = [];
+
+    /**
+     * The other spans with their first attribute block.
+     *
+     * @var list<array{string, int}>
+     */
+    public private(set) array $spanTokens = [];
+
     private bool $hostsComplete = false;
 
     /**
@@ -299,7 +314,7 @@ final class InlineText
             return;
         }
         $destinations = new LinkDestination($text);
-        $brackets = $sigils = [];
+        $brackets = $sigils = $images = [];
         $lastRuns = $innermost = null;
         $at = 0;
         while (preg_match(self::ATOM, $text, $match, PREG_OFFSET_CAPTURE, $at) === 1) {
@@ -308,10 +323,12 @@ final class InlineText
             $at = $offset + strlen($atom);
             if ($atom === '[') {
                 $brackets[] = $innermost = $at;
+                $images[] = $offset > $before && $text[$offset - 1] === '!';
                 $sigils[] = $offset > $before && preg_match(self::BRACKET_SIGIL, substr($text, max($before, $offset - 64), min($offset - $before, 64))) === 1;
             } elseif ($atom === ']') {
                 $open = array_pop($brackets);
                 $sigil = array_pop($sigils);
+                $image = array_pop($images) === true;
                 if ($open === null) {
                     continue;
                 }
@@ -325,14 +342,27 @@ final class InlineText
                 if ($close === null && ($text[$at] ?? '') === '[' && preg_match(self::REFERENCE_LABEL, $text, $label, 0, $at) === 1 && ($label[0] !== '[]' || strspn($text, " \t\r\n", $open) < $offset - $open)) {
                     $close = $at + strlen($label[0]);
                 }
+                $attributes = $close === null && ($text[$at] ?? '') === '{' && preg_match(self::SPAN_ATTRIBUTES, $text, $match, 0, $at) === 1 ? $match[0] : null;
                 if ($close !== null) {
                     $this->mask($start + $at, $close - $at);
                     $at = $close;
-                } elseif (!$sigil && (($text[$at] ?? '') !== '{' || preg_match(self::SPAN_ATTRIBUTES, $text, $match, 0, $at) !== 1) && ($open !== $innermost || !$this->isShortcut(substr($text, $open, $offset - $open)))) {
+                } elseif (!$sigil && $attributes === null && ($open !== $innermost || !$this->isShortcut(substr($text, $open, $offset - $open)))) {
                     continue;
                 }
                 $this->links[] = [$start + $open, $start + $offset];
                 $this->hostEnds[$start + $at] = true;
+                if ($open !== $innermost || str_contains(substr($text, $open, $offset - $open), "\n")) {
+                    if (!$sigil) {
+                        $opener = $image ? '![' : '[';
+                        $this->linkTokens[] = [$opener, $start + $open - strlen($opener)];
+                        $this->linkTokens[] = [substr($text, $offset, $at - $offset), $start + $offset];
+                    }
+                } elseif ($attributes !== null && !$sigil) {
+                    $this->spanTokens[] = [substr($text, $open - 1, $at - $open + 1) . $attributes, $start + $open - 1];
+                } elseif (!$sigil && (!$image || $at === $offset + 1)) {
+                    $from = $image ? $open - 2 : $open - 1;
+                    $this->linkTokens[] = [substr($text, $from, $at - $from), $start + $from];
+                }
             } elseif ($atom[0] === '`') {
                 $run = strlen($atom);
                 $close = $lastRuns === null || ($lastRuns[$run] ?? 0) > $offset ? LineShape::codeSpanEnd($text, $at, $run) : null;
