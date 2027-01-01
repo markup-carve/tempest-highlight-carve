@@ -183,6 +183,7 @@ final class ColorGuardTest extends TestCase
         yield 'U-068 strong in strong in emphasis' => ['/*a *b* c*/{.d} /*a *b* /', '/*a /'];
         yield 'C2-B-239 span behind the shape of a leaf extension' => ["a\n::a[b]{.c}\n\nd ::a[e]{}{.c}\n\n: ::a[f]{.c}", 'a ::a d ::a : ::a'];
         yield 'leaf extension in a description' => [":: t\n: ::a[b]{.c}\n: - ::a[d]{.c}\n\n: > ::a[e]", 't b d e'];
+        yield 'quote marks below a marker with a comment' => ["1. %% n\n> a\n> b\n\n- > %% n\n> - c", 'a b c'];
         yield 'typography' => ['a -- b --- c ... d --> e <= f != g (tm) h +- i', 'a b c d e f g h i'];
     }
 
