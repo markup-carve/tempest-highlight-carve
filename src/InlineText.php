@@ -498,13 +498,17 @@ final class InlineText
         $destinations = new LinkDestination($text);
         $ends = $brackets = [];
         $lastRuns = self::lastRuns($text);
-        $at = 0;
+        $at = $label = 0;
         while (preg_match(self::ATOM, $text, $match, PREG_OFFSET_CAPTURE, $at) === 1) {
             [$atom, $offset] = $match[0];
             $before = $at;
             $at = $offset + strlen($atom);
             if ($atom === '[') {
-                $brackets[] = [$at, $offset > $before && $text[$offset - 1] === '!'];
+                $brackets[] = [$at, $offset > $before && $offset >= $label && $text[$offset - 1] === '!'];
+                if ($at > $label && (($text[$at] ?? '') === '^' || ($offset > 0 && $text[$offset - 1] === ']')) && preg_match('/\G(?:\\\\.|[^\\\\\]])++/s', $text, $run, 0, $at) === 1) {
+                    // An image that starts in a label does not cover it.
+                    $label = $at + strlen($run[0]);
+                }
             } elseif ($atom === ']' && $brackets !== []) {
                 [$open, $image] = array_pop($brackets);
                 $close = self::tailEnd($text, $open, $at, $destinations);
