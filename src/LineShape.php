@@ -699,7 +699,7 @@ final class LineShape
     {
         $scan = self::scan($content);
 
-        return $scan->inline ??= new InlineText($content, $scan->regions, $scan->quotePrefixes);
+        return $scan->inline ??= new InlineText($content, $scan->regions, $scan->quotePrefixes, $scan->definitions->labels);
     }
 
     /**
