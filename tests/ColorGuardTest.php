@@ -177,6 +177,9 @@ final class ColorGuardTest extends TestCase
         yield 'link below the name of a directive' => ["a :kbd\n[b](u)\n\na ^\n[b](u)", 'a :kbd a ^'];
         yield 'C2-I-079 definition shape with a label of spaces' => ["[ ]: /u\n# H\n\n[] [ ] ![]", '[ ]: /u # H [] [ ] ![]'];
         yield 'attributes of an item in a description' => [":: t\n: *{.x} a\n\n> :: t\n> : -{.x} 1){.y} a", 't a t a'];
+        yield 'C2-B-092 attribute lines above a container' => ["{.a}\n> {.b}\n>\n> x\n\n{.a}\n- {.b}\n\ny\n\n{.a}\n:: t\n: {.b}\n\nz", '{.b} x {.b} y t {.b} z'];
+        yield 'C2-B-092 attribute lines at the end of their container' => ["- {.a}\n- b\n\n> {.c}\nd\n\n- e\n\n  {.f}\ng\n\n:: t\n: {.h}\n: i", '{.a} b {.c} d e {.f} g t {.h} i'];
+        yield 'attribute lines above a block in their container' => ["- {.a}\n  - b\n\n> {.c}\n> > d\n\n- e\n+\n{.f}\ng\n\n:: t\n: - {.h}\n    i\n: {.j}\n  k", 'b d e g t i k'];
         yield 'typography' => ['a -- b --- c ... d --> e <= f != g (tm) h +- i', 'a b c d e f g h i'];
     }
 
