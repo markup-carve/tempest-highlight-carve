@@ -90,7 +90,7 @@ final class LineShape
      *
      * @var string
      */
-    private const MARKER_STEP = '/\G(?:^\[\^[^\]\n]+\]: |[ \t]*+(?:> |(?<item>' . self::ITEM_MARKER . ')' . self::WITH_CONTENT . '(?<task>' . self::TASK_BOX . ')?))/';
+    private const MARKER_STEP = '/\G(?:^\[\^[^\]\n]+\]: |[ \t]*+(?:(?<quote>>)(?: |(?=\r?$))|(?<item>' . self::ITEM_MARKER . ')' . self::WITH_CONTENT . '(?<task>' . self::TASK_BOX . ')?))/';
 
     /**
      * The item marker that a marker-line plus stands behind (C2-B-241).
@@ -544,6 +544,18 @@ final class LineShape
     private array $quotePrefixes = [];
 
     /**
+     * The lines that hold more text of a paragraph or label, by offset.
+     *
+     * @var array<int, true>
+     */
+    private array $lazyLines = [];
+
+    /**
+     * @var array{items: list<array{string, int}>, quotes: list<array{string, int}>}|null
+     */
+    private ?array $markers = null;
+
+    /**
      * The lines that go on with the inline content above them, by offset.
      *
      * @var array<int, true>
@@ -759,28 +771,69 @@ final class LineShape
      */
     public static function itemMarkers(string $content): array
     {
-        $scan = self::scan($content);
-        $markers = [];
-        foreach ($scan->lines as $offset => $state) {
-            if ($state['continues'] || $state['opaque'] || $state['lineBlock']) {
-                continue;
-            }
-            $end = strpos($content, "\n", $offset);
-            $line = substr($content, $offset, ($end === false ? strlen($content) : $end) - $offset);
-            $at = isset($scan->descriptionLines[$offset]) ? strcspn($line, ':') + 1 : 0;
-            while (preg_match(self::MARKER_STEP, $line, $match, PREG_OFFSET_CAPTURE, $at) === 1) {
-                if (isset($match['item'])) {
-                    [$item, $start] = $match['item'];
-                    $markers[] = [substr($item, 0, strcspn($item, '{ ')), $offset + $start];
+        return self::scan($content)->markers()['items'];
+    }
+
+    /**
+     * The quote marks of every line, the first one with the indentation before it.
+     *
+     * @return list<array{string, int}>
+     */
+    public static function quoteMarkers(string $content): array
+    {
+        return self::scan($content)->markers()['quotes'];
+    }
+
+    /**
+     * @return array{items: list<array{string, int}>, quotes: list<array{string, int}>}
+     */
+    private function markers(): array
+    {
+        if ($this->markers !== null) {
+            return $this->markers;
+        }
+        $items = $quotes = [];
+        foreach ($this->lines as $offset => $state) {
+            $end = strpos($this->content, "\n", $offset);
+            $line = substr($this->content, $offset, ($end === false ? strlen($this->content) : $end) - $offset);
+            $limit = $this->quoteEnd($offset, $state) ?? strlen($line);
+            $holdsItems = !$state['continues'] && !$state['opaque'] && !$state['lineBlock'];
+            foreach (isset($this->descriptionLines[$offset]) ? [0, strcspn($line, ':') + 1] : [0] as $at) {
+                while ($at < $limit && preg_match(self::MARKER_STEP, $line, $match, PREG_OFFSET_CAPTURE | PREG_UNMATCHED_AS_NULL, $at) === 1) {
+                    if (isset($match['quote'][0])) {
+                        $start = $at === 0 ? 0 : $match['quote'][1];
+                        $quotes[] = [substr($line, $start, $match['quote'][1] + 1 - $start), $offset + $start];
+                    }
+                    if ($holdsItems && isset($match['item'][0])) {
+                        $items[] = [substr($match['item'][0], 0, strcspn($match['item'][0], '{ ')), $offset + $match['item'][1]];
+                    }
+                    if ($holdsItems && isset($match['task'][0])) {
+                        $items[] = [$match['task'][0], $offset + $match['task'][1]];
+                    }
+                    $at = $match[0][1] + strlen((string)$match[0][0]);
                 }
-                if (isset($match['task'])) {
-                    $markers[] = [$match['task'][0], $offset + $match['task'][1]];
-                }
-                $at = $match[0][1] + strlen($match[0][0]);
             }
         }
 
-        return $markers;
+        return $this->markers = ['items' => $items, 'quotes' => $quotes];
+    }
+
+    /**
+     * Where the quote marks of a line end that opens no container: behind them stands paragraph text, code, a comment or
+     * verse.
+     *
+     * @param int $offset
+     * @param array{lazy: bool, lineBlock: bool, inDiv: bool, belowId: bool, meta: bool, opaque: bool, continues: bool} $state
+     */
+    private function quoteEnd(int $offset, array $state): ?int
+    {
+        return match (true) {
+            $state['meta'] => 0,
+            isset($this->text->bodies[$offset]) => $this->text->bodies[$offset] - $offset,
+            $state['opaque'] => $this->fences->quotePrefixes[$offset] ?? 0,
+            isset($this->lazyLines[$offset]) => $this->quotePrefixes[$offset] ?? 0,
+            default => null,
+        };
     }
 
     /**
@@ -1094,8 +1147,9 @@ final class LineShape
         // The `>` of a lazy line is text beyond the quotes of its paragraph.
         $comment = !$inside && str_contains($line, '%%') && preg_match('/^((?:[ \t]*> )*+)[ \t]*%%/', $line, $marks) === 1
             && (!$this->inlineOpen || !$state['lazy'] || substr_count($marks[1], '>') <= $this->quotes);
-        if ($this->inlineOpen && !$inside && !$comment && $state['lazy'] && ($state['continues'] || $this->open)) {
-            $this->joinedLines[$offset] = true;
+        $lazy = !$inside && $state['lazy'] && ($state['continues'] || $this->open);
+        if ($lazy) {
+            $this->lazyLines[$offset] = true;
             $at = $depth = 0;
             while ($depth++ < $this->quotes && preg_match('/\G[ \t]*>[ \t]?/', $line, $quote, 0, $at) === 1) {
                 $at += strlen($quote[0]);
@@ -1103,6 +1157,9 @@ final class LineShape
             if ($at > 0) {
                 $this->quotePrefixes[$offset] = $at;
             }
+        }
+        if ($lazy && $this->inlineOpen && !$comment) {
+            $this->joinedLines[$offset] = true;
         } else {
             $this->inlineStart = $offset;
             $this->inlineOpen = !$inside && !$comment;

@@ -69,9 +69,15 @@ final class ColorGuardTest extends TestCase
         yield 'plus below a nested item' => ["- a\n  - b\n\n  c\n+\nd", 'a b c d'];
         yield 'plus in a div on a marker line' => ["- ::: note\n  b\n+\nc\n  :::", 'b + c'];
         yield 'plus in an open quoted div' => ["> ::: note\n> b\n+\nc", 'b + c'];
+        yield 'quote in a footnote' => ["[^a]: > > q\n  > > r", 'q r'];
+        yield 'quote in an item of a footnote' => ['[^a]: - > q', 'q'];
+        yield 'quote behind a footnote label without a footnote' => ["text\n[^a]: > q\n\n- [^b]: > r", 'text : > q : > r'];
+        yield 'quote in a description' => [":: T\n: > - q\n\n> :: U\n> : > r", 'T q U r'];
+        yield 'quote mark in lazy text' => ["a\n> b\n\n> c\n> > d\n\n- e\n  > f", 'a > b c > d e > f'];
+        yield 'quotes around a fence' => ["> > ```\n> > x\n> > > y\n> > ```", ''];
         yield 'plus below a term in an item' => ["- :: T\n+\nc", 'T + c'];
         yield 'plus below a comment in an item' => ["- # H\n%% note\n+\n# Next", ''];
-        yield 'plus below more of a quoted footnote' => ["[^a]: > q\n\n  more\n+\n# H", '> q more + # H'];
+        yield 'plus below more of a quoted footnote' => ["[^a]: > q\n\n  more\n+\n# H", 'q more + # H'];
         yield 'plus in a div of an attached list' => ["- a\n+\n* # H\n* ::: note\n+\n# h", 'a + # h'];
         yield 'plus above a region marker' => ["- a\n+\n%% #region x\nb", 'a + b'];
         yield 'plus above another number style' => ["1. +\na. b", 'b'];
