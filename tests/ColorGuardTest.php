@@ -77,6 +77,7 @@ final class ColorGuardTest extends TestCase
         yield 'quote behind a footnote label without a footnote' => ["text\n[^a]: > q\n\n- [^b]: > r", 'text : > q : > r'];
         yield 'quote in a description' => [":: T\n: > - q\n\n> :: U\n> : > r", 'T q U r'];
         yield 'quote mark in lazy text' => ["a\n> b\n\n> c\n> > d\n\n- e\n  > f", 'a > b c > d e > f'];
+        yield 'C2-B-025 quote mark left of its item' => ["[^a]: > b\n> c\n\n- > d\n  > e\n> f\n\n> - > g\n>   > h\n> > i", 'b > c d e > f g h > i'];
         yield 'quotes around a fence' => ["> > ```\n> > x\n> > > y\n> > ```", ''];
         yield 'C2-B-081 blocks behind a label in an item' => ["- [^n]: {{ a.crv }}\n- [^n]: # h\n- [^n]: | a |\n- [^n]: ```\n  x", ': {{ a.crv }} : # h : | a | : ``` x'];
         yield 'C2-B-081 blocks behind a label in a quote' => ["> [^{note}]: | a |\n\n> [^n]: {.a}", ': | a | : {.a}'];
