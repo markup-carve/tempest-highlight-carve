@@ -18,6 +18,8 @@ use Tempest\Highlight\Tokens\TokenTypeEnum;
 #[PatternTest(input: '= Heading with `open %% code`', output: null)]
 #[PatternTest(input: '# `open %% note', output: '%% note')]
 #[PatternTest(input: '| a %% b | c |', output: '%% b ')]
+#[PatternTest(input: '![a %% b](c)', output: null)]
+#[PatternTest(input: '[x][![ %%](v)', output: '%%](v)')]
 final readonly class CarveCommentPattern implements Pattern
 {
     use IsPattern;
