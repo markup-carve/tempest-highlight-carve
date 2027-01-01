@@ -133,7 +133,7 @@ final class InlineText
 
     /**
      * @param string $source
-     * @param array<int, array{end: int, verse: bool, rows: list<int>}> $regions
+     * @param array<int, array{end: int, verse: bool, rows: list<int>, literal: bool}> $regions
      * @param array<int, int> $quotes The bytes of the quote marks before continuation lines, by line offset.
      * @param array<array-key, true> $labels The labels of the link definitions, as keys.
      * @param array<int, mixed> $leaves The offsets of the opening brackets of leaf extensions, as keys.
@@ -146,7 +146,12 @@ final class InlineText
         private readonly array $leaves,
     ) {
         $this->modifier = preg_match('/[\x80-\xFF]/', $source) === 1 && preg_match('//u', $source) === 1 ? 'u' : '';
-        foreach ($regions as $start => ['end' => $end, 'verse' => $verse, 'rows' => $separators]) {
+        foreach ($regions as $start => ['end' => $end, 'verse' => $verse, 'rows' => $separators, 'literal' => $literal]) {
+            if ($literal) {
+                $this->mask($start, $end - $start);
+
+                continue;
+            }
             foreach ($separators as $separator) {
                 $this->read($start, $separator, $verse);
                 $this->masks[] = [$separator, "\n"];

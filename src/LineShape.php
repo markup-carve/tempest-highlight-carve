@@ -560,7 +560,7 @@ final class LineShape
      * The inline content of the document that holds more than text and emphasis, by its start and up to the last such
      * line.
      *
-     * @var array<int, array{end: int, verse: bool, rows: list<int>}>
+     * @var array<int, array{end: int, verse: bool, rows: list<int>, literal: bool}>
      */
     private array $regions = [];
 
@@ -1250,8 +1250,9 @@ final class LineShape
             $this->inlineOpen = !$inside && !$comment;
         }
         $rows = $this->rows[$offset] ?? [];
-        if ($rows !== [] || strpbrk($line, InlineText::MARKS) !== false) {
-            $this->regions[$this->inlineStart] = ['end' => $offset + strlen($line), 'verse' => isset($this->text->ends[$offset]), 'rows' => $rows];
+        $literal = $this->regions[$this->inlineStart]['literal'] ?? ($this->abbreviation && !$state['lazy']);
+        if ($rows !== [] || $literal || strpbrk($line, InlineText::MARKS) !== false) {
+            $this->regions[$this->inlineStart] = ['end' => $offset + strlen($line), 'verse' => isset($this->text->ends[$offset]), 'rows' => $rows, 'literal' => $literal];
         }
     }
 
