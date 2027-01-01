@@ -113,7 +113,7 @@ final class LineShape
      *
      * @var string
      */
-    public const ITEM_OPENER = '(?:' . self::ITEM_MARKER . '(?:' . self::TASK_BOX . ' )?|(?<![^\n])\[\^[^\]\n]+\]: )[ \t]*+';
+    public const ITEM_OPENER = '(?:' . self::ITEM_MARKER . '(?:' . self::TASK_BOX . ' )?|(?:(?<![^\n])|(?<=\A\xEF\xBB\xBF))\[\^[^\]\n]+\]: )[ \t]*+';
 
     /**
      * Code and div opener heads that leave an attribute slot at the end of the line (C2-B-119, C2-B-122, C2-B-254):
