@@ -249,8 +249,24 @@ final class InlineText
             return;
         }
         $lines = LineShape::joinedLines($this->source);
+        $hidden = [];
+        foreach ($this->hostEnds as $at => $_) {
+            if (($this->source[$at] ?? '') === '{' && preg_match(self::SPAN_ATTRIBUTES, $this->source, $block, 0, $at) === 1) {
+                $hidden[$at] = strlen($block[0]);
+            }
+        }
+        // The marker of an item with attributes stands beside them as a mark does.
+        preg_match_all('/^[ \t>]*\K\*(?=\{[^}\n]*\}[ \t])/m', $this->source, $markers, PREG_OFFSET_CAPTURE);
+        foreach ($markers[0] as [, $at]) {
+            $hidden[$at] = 1;
+        }
         foreach ($this->views() as $view) {
             $length = strlen($view);
+            foreach ($hidden as $at => $count) {
+                for ($end = min($length, $at + $count); $at < $end; $at++) {
+                    $view[$at] = $view[$at] === "\n" ? "\n" : "\x01";
+                }
+            }
             foreach ($lines as $line => $_) {
                 for ($at = $line - 1, $end = min($length, $line + ($this->quotes[$line] ?? 0)); $at < $end; $at++) {
                     $view[$at] = ' ';
@@ -368,7 +384,7 @@ final class InlineText
         }
         $destinations = new LinkDestination($text);
         $brackets = $sigils = $images = [];
-        $alternatives = str_contains($text, '%%') && str_contains($text, '![') ? self::alternatives($text) : [];
+        $alternatives = str_contains($text, '%%') && str_contains($text, '![') ? $this->alternatives($text, $start) : [];
         $covered = 0;
         $lastRuns = $innermost = null;
         $at = 0;
@@ -380,7 +396,7 @@ final class InlineText
                 $brackets[] = $innermost = $at;
                 $images[] = $offset > $before && $text[$offset - 1] === '!';
                 $covered = max($covered, $alternatives[$at] ?? 0);
-                $sigils[] = isset($this->leaves[$start + $offset]) ? '::' : ($offset > $before && preg_match(self::BRACKET_SIGIL, substr($text, max($before, $offset - 64), min($offset - $before, 64)), $name) === 1 ? $name[0] : null);
+                $sigils[] = $this->sigil($text, $start, $offset, $before);
             } elseif ($atom === ']') {
                 $open = array_pop($brackets);
                 $sigil = array_pop($sigils);
@@ -463,16 +479,23 @@ final class InlineText
      */
     private function addLinkToken(string $token, int $start): void
     {
-        $at = $start;
+        $at = $from = 0;
         foreach ($this->quotes === [] ? [] : explode("\n", $token) as $row => $line) {
-            if ($row > 0 && isset($this->quotes[$at])) {
-                $this->linkTokens[] = [substr($token, 0, $at - 1 - $start), $start];
-                $token = substr($token, $at + $this->quotes[$at] - $start);
-                $start = $at + $this->quotes[$at];
+            if ($row > 0 && isset($this->quotes[$start + $at])) {
+                $this->linkTokens[] = [substr($token, $from, $at - 1 - $from), $start + $from];
+                $from = $at + $this->quotes[$start + $at];
             }
             $at += strlen($line) + 1;
         }
-        $this->linkTokens[] = [$token, $start];
+        $this->linkTokens[] = [substr($token, $from), $start + $from];
+    }
+
+    /**
+     * The mark of a footnote or directive before the bracket at `$offset`, with no atom before it since `$before`.
+     */
+    private function sigil(string $text, int $start, int $offset, int $before): ?string
+    {
+        return isset($this->leaves[$start + $offset]) ? '::' : ($offset > $before && preg_match(self::BRACKET_SIGIL, substr($text, max($before, $offset - 64), min($offset - $before, 64)), $name) === 1 ? $name[0] : null);
     }
 
     /**
@@ -493,7 +516,7 @@ final class InlineText
      *
      * @return array<int, int>
      */
-    private static function alternatives(string $text): array
+    private function alternatives(string $text, int $start): array
     {
         $destinations = new LinkDestination($text);
         $ends = $brackets = [];
@@ -504,14 +527,15 @@ final class InlineText
             $before = $at;
             $at = $offset + strlen($atom);
             if ($atom === '[') {
-                $brackets[] = [$at, $offset > $before && $offset >= $label && $text[$offset - 1] === '!'];
+                $image = $offset > $before && $text[$offset - 1] === '!';
+                $brackets[] = [$at, $image && $offset >= $label, $this->sigil($text, $start, $offset, $before) === null && ($image || ($text[$at] ?? '') !== '^')];
                 if ($at > $label && (($text[$at] ?? '') === '^' || ($offset > 0 && $text[$offset - 1] === ']')) && preg_match('/\G(?:\\\\.|[^\\\\\]])++/s', $text, $run, 0, $at) === 1) {
                     // An image that starts in a label does not cover it.
                     $label = $at + strlen($run[0]);
                 }
             } elseif ($atom === ']' && $brackets !== []) {
-                [$open, $image] = array_pop($brackets);
-                $close = self::tailEnd($text, $open, $at, $destinations);
+                [$open, $image, $tailed] = array_pop($brackets);
+                $close = $tailed ? self::tailEnd($text, $open, $at, $destinations) : null;
                 if ($image && $close !== null) {
                     $ends[$open] = $offset;
                 }

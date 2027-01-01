@@ -139,6 +139,7 @@ final class ColorGuardTest extends TestCase
         yield 'link behind percent signs in alt text' => ['![a %% b](img.png)', ''];
         yield 'C2-I-074 link behind percent signs in alt text' => ["![a %% b](img.png) c [d](e)\n\n![a\nb %% c][r] d [e](f)\n\n![a [b] %% c](u){.x} d", 'c a b %% c d a [b] %% c d'];
         yield 'C2-I-024 comment behind an image opener without an image' => ["![a %% b] [c](d)\ne\n\n![a](b) %% [c](d)\n\n%% ![\na %% b](c)\n\n[a %% ]\nb](c) ![d](e)", '![a e a a b'];
+        yield 'comment behind an image opener and a footnote' => ['![a [^n](b]c) %% d](e) [f](g)', ''];
         yield 'link shape over two cells' => ['| [a `]` | b](u) |', '[a b](u)'];
         yield 'backtick in a reference label' => ['[x][a`b] and `code` and [y](u)', 'and and'];
         yield 'comment in a reference label' => ["[t][`a` %% b]\n[x][][ %% ]", '[t][ ['];
@@ -162,6 +163,7 @@ final class ColorGuardTest extends TestCase
         yield 'C2-I-036 attributes behind hosts' => ['*a*{.b} {=a=}{.b} {^a^}{.b} {+a+}{.b}{.c} `a`{.b} $`a`{.b} [a][r]{.b} ![a](u){.b} <a:b>{.b} [^a]{.b} ^[a]{.b} :a:{.b} :kbd[a]{.b} x', 'a :a: a x'];
         yield 'C2-I-036 attributes behind emphasis over two lines' => ["*a\nb*{.c} d\n\n> /a\n> b/{.c} {=a\n> b=}{.c} d\n\n- [*a\n  b*{.c}](u)", '*a b* d /a b/ {=a b=} d *a b*'];
         yield 'attributes behind marks in two blocks' => ["*a\n\nb*{.c}\n\n- *a\n- b*{.c}\n\n| *a |\n| b*{.c} |", '*a b*{.c} *a b*{.c} *a b*{.c}'];
+        yield 'attributes behind a mark that pairs with no list marker or value' => ["*{.x} a\n  b*{.c}\n\n[a]{title=\"*b\"}\nc*{.d}", 'a b*{.c} c*{.d}'];
         yield 'attributes behind hosts in verse and cells' => ["::: |\na*{.b} *a*{.c} {+a+}{.d}\n:::\n\n| a*{.b} | *a*{.b} |{.c}", 'a*{.b} a*{.b}'];
         yield 'attributes behind a number' => ['1){.a} x', 'x'];
         yield 'strong in emphasis' => ['/*a b*/, /*c /d/ e*/{.x} and x/*.js, y/*.css or /* f */', ', and x/*.js, y/*.css or /* f */'];
