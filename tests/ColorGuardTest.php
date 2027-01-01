@@ -155,6 +155,10 @@ final class ColorGuardTest extends TestCase
         yield 'definition shapes' => ["::: note\n[r]: /u {.c}\n:::\n\n[r]: /u  {.c}", '[r]: /u {.c} [r]: /u {.c}'];
         yield 'C2-B-081 definitions in a div' => ["::: note\n[^a]: b\n\n*[HT]: c\n:::\n\n[r]: /u", ': b *[HT]: c'];
         yield 'C2-B-083 definition shape with more text' => ['[r]: /u v', '[r]: /u v'];
+        yield 'C2-I-036 attributes behind a lone mark' => ['a*{.b} a>{.b} a]{.b} a/{.b} a`{.b} a}{.b} </#a>{.b} a:b:{.b}', 'a*{.b} a>{.b} a]{.b} a/{.b} a`{.b} a}{.b} {.b} a:b:{.b}'];
+        yield 'C2-I-036 attributes behind hosts' => ['*a*{.b} {=a=}{.b} {^a^}{.b} {+a+}{.b}{.c} `a`{.b} $`a`{.b} [a][r]{.b} ![a](u){.b} <a:b>{.b} [^a]{.b} ^[a]{.b} :a:{.b} :kbd[a]{.b} x', 'a :a: a x'];
+        yield 'attributes behind hosts in verse and cells' => ["::: |\na*{.b} *a*{.c} {+a+}{.d}\n:::\n\n| a*{.b} | *a*{.b} |{.c}", 'a*{.b} a*{.b}'];
+        yield 'attributes behind a number' => ['1){.a} x', 'x'];
         yield 'typography' => ['a -- b --- c ... d --> e <= f != g (tm) h +- i', 'a b c d e f g h i'];
     }
 
