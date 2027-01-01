@@ -24,17 +24,7 @@ final readonly class CarvePattern implements Pattern
     public function match(string $content): array
     {
         if ($this->inline) {
-            $inline = LineShape::inline($content);
-            $matches = [];
-            foreach ($inline->views() as $view) {
-                preg_match_all($this->getPattern() . $inline->modifier, $view, $found, PREG_OFFSET_CAPTURE);
-                foreach ($found['match'] as [$value, $offset]) {
-                    // Tempest renders the matched value itself, and the view hides parts of it.
-                    $matches[] = [substr($content, $offset, strlen($value)), $offset];
-                }
-            }
-
-            return ['match' => $matches];
+            return ['match' => LineShape::inline($content)->matches($this->getPattern())];
         }
 
         return $this->matchSource($this->block ? LineShape::text($content)->view(false) : $content);

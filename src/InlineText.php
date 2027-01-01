@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace MarkupCarve\TempestHighlight;
 
+use Tempest\Highlight\Tokens\TokenTypeEnum;
+
 /**
  * Code spans and comments, matched inside the inline content that holds them: a paragraph or label with its
  * continuation lines, a line of verse or one table cell.
@@ -31,7 +33,7 @@ final class InlineText
     /**
      * What makes the brackets behind it an inline footnote or directive.
      */
-    private const string BRACKET_SIGIL = '/(?:\^|(?<![A-Za-z0-9_\/\\\\:]):[A-Za-z_][A-Za-z0-9_-]*(?<![_-]))$/';
+    private const string BRACKET_SIGIL = '/(?:\^|(?<![A-Za-z0-9_\/\\\\:]):[A-Za-z_][A-Za-z0-9_-]*(?<![_-])|(?<!\S)::[A-Za-z_][A-Za-z0-9_-]*(?<![_-]))$/';
 
     /**
      * How many levels of links and images in link text get a view. Deeper ones count as text of the last level, which
@@ -73,11 +75,19 @@ final class InlineText
     private array $links = [];
 
     /**
-     * The offsets behind link and image destinations, as keys.
+     * The offsets behind what a glued attribute block attaches to (C2-I-036), as keys. Emphasis, braced spans and
+     * symbols are missing until `hostEnds()` adds them.
      *
      * @var array<int, true>
      */
-    public private(set) array $destinationEnds = [];
+    private array $hostEnds = [];
+
+    private bool $hostsComplete = false;
+
+    /**
+     * @var array<string, list<array{string, int}>>
+     */
+    private array $matches = [];
 
     /**
      * @var list<string>|null
@@ -142,6 +152,52 @@ final class InlineText
         }
 
         return $this->views;
+    }
+
+    /**
+     * The matches of `$pattern` in the views. Attribute blocks ask for those of emphasis too, so they are kept.
+     *
+     * @return list<array{string, int}>
+     */
+    public function matches(string $pattern): array
+    {
+        if (!isset($this->matches[$pattern])) {
+            $matches = [];
+            foreach ($this->views() as $view) {
+                preg_match_all($pattern . $this->modifier, $view, $found, PREG_OFFSET_CAPTURE);
+                foreach ($found['match'] as [$value, $offset]) {
+                    // Tempest renders the matched value itself, and the view hides parts of it.
+                    $matches[] = [substr($this->source, $offset, strlen($value)), $offset];
+                }
+            }
+            $this->matches[$pattern] = $matches;
+        }
+
+        return $this->matches[$pattern];
+    }
+
+    /**
+     * @return array<int, true>
+     */
+    public function hostEnds(): array
+    {
+        if (!$this->hostsComplete) {
+            $this->hostsComplete = true;
+            foreach ((new CarveLanguage())->getPatterns() as $pattern) {
+                $type = $pattern->getTokenType();
+                if ($type === TokenTypeEnum::GENERIC || ($type === TokenTypeEnum::ATTRIBUTE && $pattern instanceof CarvePattern)) {
+                    foreach ($pattern->match($this->source)['match'] ?? [] as [$value, $offset]) {
+                        $this->hostEnds[$offset + strlen($value)] = true;
+                    }
+                }
+            }
+            preg_match_all('/(?<![A-Za-z0-9]):[A-Za-z0-9+_-]++:(?=\{)/', $this->source, $symbols, PREG_OFFSET_CAPTURE);
+            foreach ($symbols[0] as [$value, $offset]) {
+                $this->hostEnds[$offset + strlen($value)] = true;
+            }
+        }
+
+        return $this->hostEnds;
     }
 
     /**
@@ -256,21 +312,27 @@ final class InlineText
             } elseif ($atom === ']') {
                 $open = array_pop($brackets);
                 $sigil = array_pop($sigils);
-                $close = $open !== null && ($text[$at] ?? '') === '(' ? $destinations->end($at) : null;
+                if ($open === null) {
+                    continue;
+                }
+                if ($text[$open] === '^') {
+                    // C2-I-087: a footnote reference takes no tail.
+                    $this->hostEnds[$start + $at] = true;
+
+                    continue;
+                }
+                $close = ($text[$at] ?? '') === '(' ? $destinations->end($at) : null;
+                if ($close === null && preg_match(self::REFERENCE_LABEL, $text, $label, 0, $at) === 1 && ($label[0] !== '[]' || strspn($text, " \t\r\n", $open) < $offset - $open)) {
+                    $close = $at + strlen($label[0]);
+                }
                 if ($close !== null) {
-                    $this->links[] = [$start + $open, $start + $offset];
-                    $this->destinationEnds[$start + $close] = true;
                     $this->mask($start + $at, $close - $at);
                     $at = $close;
-                } elseif ($open === null) {
+                } elseif (!$sigil && preg_match(self::SPAN_ATTRIBUTES, $text, $match, 0, $at) !== 1 && ($open !== $innermost || !$this->isShortcut(substr($text, $open, $offset - $open)))) {
                     continue;
-                } elseif (preg_match(self::REFERENCE_LABEL, $text, $label, 0, $at) === 1 && ($label[0] !== '[]' || strspn($text, " \t\r\n", $open) < $offset - $open)) {
-                    $this->links[] = [$start + $open, $start + $offset];
-                    $this->mask($start + $at, strlen($label[0]));
-                    $at += strlen($label[0]);
-                } elseif ($sigil || preg_match(self::SPAN_ATTRIBUTES, $text, $match, 0, $at) === 1 || ($open === $innermost && $this->isShortcut(substr($text, $open, $offset - $open)))) {
-                    $this->links[] = [$start + $open, $start + $offset];
                 }
+                $this->links[] = [$start + $open, $start + $offset];
+                $this->hostEnds[$start + $at] = true;
             } elseif ($atom[0] === '`') {
                 $run = strlen($atom);
                 $close = $lastRuns === null || ($lastRuns[$run] ?? 0) > $offset ? LineShape::codeSpanEnd($text, $at, $run) : null;
@@ -285,6 +347,7 @@ final class InlineText
                 }
                 $this->code($start + $offset, $start + $close, $sigil);
                 $at = $close;
+                $this->hostEnds[$start + $at] = true;
             } elseif ($atom === '%%') {
                 if ($verse) {
                     continue;
@@ -296,6 +359,8 @@ final class InlineText
             } else {
                 if ($atom[0] === '{') {
                     $this->bracedComments[] = [$atom, $start + $offset];
+                } elseif ($atom[0] === '<') {
+                    $this->hostEnds[$start + $at] = true;
                 }
                 $this->mask($start + $offset, strlen($atom));
             }

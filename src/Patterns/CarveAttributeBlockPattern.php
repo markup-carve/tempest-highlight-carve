@@ -53,10 +53,12 @@ final readonly class CarveAttributeBlockPattern implements Pattern
 
     private const string PREFIX = '/^' . LineShape::CONTAINER_PREFIX . '/';
 
+    private const string CELL_START = '/\|=?(?:' . LineShape::CELL_ALIGNMENT . ')?$/';
+
     /**
-     * What a formed host ends with, links and images aside.
+     * The last bytes of the hosts that take a glued block.
      */
-    private const string HOST = '/(?<!\\\\)(?:[*\/`>\]]|(?<![}%])\})$|:[a-zA-Z0-9+_-]+:$/';
+    private const string HOST_ENDS = '*/`>])}:';
 
     public function getPattern(): string
     {
@@ -70,7 +72,8 @@ final readonly class CarveAttributeBlockPattern implements Pattern
     {
         $states = LineShape::states($content);
         $rows = LineShape::tableRows($content);
-        $hosted = LineShape::inline($content)->destinationEnds + LineShape::linkDefinitions($content)->attributes;
+        $inline = LineShape::inline($content);
+        $defined = LineShape::linkDefinitions($content)->attributes;
         $bodies = null;
         $matches = [];
         $offset = 0;
@@ -80,7 +83,7 @@ final readonly class CarveAttributeBlockPattern implements Pattern
                 $cells = array_flip($rows[$offset] ?? []);
                 $block = !$row && !$states[$offset]['lazy'] && !$states[$offset]['lineBlock'] && (preg_match(self::LINE, $line) === 1 || (preg_match(self::BODY_LINE, $line) === 1 && isset(($bodies ??= array_flip(array_column((new CarveDefinitionBodyPattern())->match($content)['match'], 1)))[$offset])));
                 foreach ($runs[0] as [$run, $at]) {
-                    if (!$block && !isset($hosted[$offset + $at]) && !self::attached($line, $at, $states[$offset]['continues']) && !($row && ($offset + $at > end($rows[$offset]) || isset($cells[$offset + $at - ($line[max(0, $at - 1)] === '=' ? 2 : 1)])))) {
+                    if (!$block && !isset($defined[$offset + $at]) && !self::marksItem($line, $at, $states[$offset]['continues']) && !($at > 0 && str_contains(self::HOST_ENDS, $line[$at - 1]) && isset($inline->hostEnds()[$offset + $at])) && !($row && ($offset + $at > end($rows[$offset]) || self::opensCell($line, $at, $offset, $cells)))) {
                         continue;
                     }
                     if (!str_contains($run, '}{')) {
@@ -100,19 +103,27 @@ final readonly class CarveAttributeBlockPattern implements Pattern
         return ['match' => $matches];
     }
 
-    private static function attached(string $line, int $at, bool $continues): bool
+    private static function marksItem(string $line, int $at, bool $continues): bool
     {
-        if ($at === 0) {
-            return false;
-        }
-        if (preg_match(self::HOST, substr($line, max(0, $at - 256), min(256, $at))) === 1) {
-            return true;
-        }
-
         return !$continues
-            && ($line[$at - 1] === '-' || $line[$at - 1] === '.')
+            && $at > 0
+            && str_contains('-*.)', $line[$at - 1])
             && preg_match(self::PREFIX, $line, $prefix) === 1
             && $at < strlen($prefix[0]);
+    }
+
+    /**
+     * @param string $line
+     * @param int $at
+     * @param int $offset
+     * @param array<int, int> $cells
+     */
+    private static function opensCell(string $line, int $at, int $offset, array $cells): bool
+    {
+        $from = max(0, $at - 256);
+
+        return preg_match(self::CELL_START, substr($line, $from, $at - $from), $start, PREG_OFFSET_CAPTURE) === 1
+            && isset($cells[$offset + $from + $start[0][1]]);
     }
 
     public function getTokenType(): TokenTypeEnum
