@@ -244,7 +244,7 @@ final class CarveLanguageTest extends TestCase
         yield 'U-065 bare underline removed' => ["an _underlined_ word\n", 'hl-generic', false];
         yield 'U-066 bare strike removed' => ["a ~struck~ word\n", 'hl-generic', false];
         yield 'U-067 bare mark removed' => ["a =marked= word\n", 'hl-generic', false];
-        yield 'U-068 old combined order removed' => ["/*bold italic*/\n", 'hl-generic">/*bold italic*/', false];
+        yield 'C2-I-008 strong in emphasis' => ["/*bold italic*/\n", 'hl-generic">/*bold italic*/', true];
         yield 'U-069 substitution removed' => ["{~old~>new~}\n", 'hl-property', false];
         yield 'U-101 equals heading' => ["= Heading\n", 'hl-keyword', true];
         yield 'U-103 letter marker one space' => ["a. one\n", 'hl-property">a.', true];

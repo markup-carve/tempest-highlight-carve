@@ -159,6 +159,7 @@ final class ColorGuardTest extends TestCase
         yield 'C2-I-036 attributes behind hosts' => ['*a*{.b} {=a=}{.b} {^a^}{.b} {+a+}{.b}{.c} `a`{.b} $`a`{.b} [a][r]{.b} ![a](u){.b} <a:b>{.b} [^a]{.b} ^[a]{.b} :a:{.b} :kbd[a]{.b} x', 'a :a: a x'];
         yield 'attributes behind hosts in verse and cells' => ["::: |\na*{.b} *a*{.c} {+a+}{.d}\n:::\n\n| a*{.b} | *a*{.b} |{.c}", 'a*{.b} a*{.b}'];
         yield 'attributes behind a number' => ['1){.a} x', 'x'];
+        yield 'strong in emphasis' => ['/*a b*/, /*c /d/ e*/{.x} and x/*.js, y/*.css or /* f */', ', and x/*.js, y/*.css or /* f */'];
         yield 'typography' => ['a -- b --- c ... d --> e <= f != g (tm) h +- i', 'a b c d e f g h i'];
     }
 
