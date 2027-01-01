@@ -1147,6 +1147,8 @@ final class LineShape
             $row = $this->separators !== null || ($rowAbove && TableRow::separators(self::continuationRow($body)) !== null);
             if (!$this->open && $this->outsideQuotedItem($line, $depth)) {
                 $this->inFootnote = false;
+                // A plus keeps the list open around the quote it attaches (C2-B-248).
+                $this->itemColumn = $this->region === '' ? null : $this->itemColumn;
             }
             $this->trackParagraph($body, $depth, $item, $row);
             $this->open = $this->open && !$this->fences->isOpen();
