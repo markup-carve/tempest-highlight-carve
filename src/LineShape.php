@@ -1625,7 +1625,8 @@ final class LineShape
     private function trackParagraph(string $body, int $depth, bool $item, bool $row, bool $description): void
     {
         if (self::firstChar($body) === '%' && preg_match('/^[ \t]*%%(?!%)/', $body) === 1) {
-            $this->open = $this->open && preg_match('/^[ \t]*%%[ \t]*#(?:end)?region\b/', $body) !== 1;
+            $this->open = $this->open && !$this->abbreviation && preg_match('/^[ \t]*%%[ \t]*#(?:end)?region\b/', $body) !== 1;
+            $this->abbreviation = false;
 
             return;
         }

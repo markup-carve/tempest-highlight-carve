@@ -201,6 +201,7 @@ final class ColorGuardTest extends TestCase
         yield 'quote marks below an empty quote in an item' => ["- >\n  > a\n  > b\n\n- > >\n> c", 'a b c'];
         yield 'comment below an abbreviation' => ["*[HT]: a\n%% b\nc", 'a c'];
         yield 'attributes behind a block of spaces' => ['[a]{ }{.b} [c]{  }', ''];
+        yield 'C2-B-084 text below a comment below an abbreviation' => ["*[HT]: a *b*\n%% n\n  *c* `d` [e](f){.g}\n\n*[HT]: a\n  *b*\n  %% n\n  *c*\n# d\n\n*[HT]: a\n%% n\n# d\n\n*[HT]: a\n%% n\n- d", 'a *b* a *b* # d a a d'];
         yield 'typography' => ['a -- b --- c ... d --> e <= f != g (tm) h +- i', 'a b c d e f g h i'];
     }
 
