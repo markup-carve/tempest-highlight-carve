@@ -1182,7 +1182,7 @@ final class LineShape
                 $mark = strlen($line) - strlen($body) + strspn($body, " \t");
                 $this->descriptionMarks[] = [':', $offset + $bom + $mark];
             }
-            $this->trackDiv($line, $body, $owner);
+            $this->trackDiv(isset($this->descriptionLines[$offset]) ? self::bulleted($line) : $line, $body, $this->innermost($owner));
             $this->separators = TableRow::separators($body);
             $row = $this->separators !== null || ($rowAbove && TableRow::separators(self::continuationRow($body)) !== null);
             if (!$this->open && $this->outsideQuotedItem($line, $depth)) {
